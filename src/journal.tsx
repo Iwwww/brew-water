@@ -2,6 +2,7 @@ import { useState } from 'react'
 import {
   app,
   save,
+  say,
   open,
   go,
   update,
@@ -16,33 +17,65 @@ import {
   useStore,
   Time,
 } from './ui'
-import { now, uid, type Measurement, type Experiment, type Calculation } from './state'
+import { now, uid, calculate, type Measurement, type Experiment, type Calculation } from './state'
 import { metrics, symbols, water, num, type Raw } from './domain'
 import { WaterFields, Source, loadMeasure, measurement, measurementsOK, units, blank } from './water'
 import { fromCalc, Bars } from './recipes'
 import { BottleInfo } from './stocks'
 import { Result } from './calculator'
 import { report } from './report'
-export const grades = ['Аромат', 'Сладость', 'Тело', 'Терпкость', 'Горечь', 'Послевкусие', 'Оценка']
+import { axes, Rating, Radar, TasteChart, TastePreview, TasteTable } from './taste'
+const categories = [
+  'Зелёный',
+  'Белый',
+  'Жёлтый',
+  'Светлый улун',
+  'Тёмный улун',
+  'Красный',
+  'Хэйча',
+  'Шэн пуэр',
+  'Шу пуэр',
+  'Другой',
+]
 function Note({ e }: { e: Experiment }) {
   useStore()
   const o = e.data
   return (
     <>
-      <Time obj={e} />
       <div className="grid">
-        {['Чай', 'Категория', 'Урожай'].map((k) => (
-          <Field obj={o} k={k} label={k} key={k} text />
-        ))}
-        <Pick obj={o} k="Оценка" options={['', '1', '2', '3', '4', '5']} label="Оценка от 1 до 5" />
+        <Field obj={o} k="Чай" label="Чай" placeholder="Например, Бай Му Дань" text />
+        <Pick
+          obj={o}
+          k="Категория"
+          label="Вид чая"
+          options={[
+            ['', 'Выберите вид'],
+            ...new Set([...categories, ...(o.Категория ? [o.Категория] : [])]),
+          ]}
+        />
       </div>
-      <Field obj={o} k="Комментарий" label="Комментарий" multi />
+      <Rating o={o} k="Оценка" />
+      <Rating o={o} k="Вкус воды" />
+      <Field
+        obj={o}
+        k="Комментарий"
+        label="Комментарий"
+        placeholder="Что понравилось? Что изменить в следующий раз?"
+        multi
+      />
+      <details className="tasting">
+        <summary>Оценить вкус по 6 критериям</summary>
+        <small>1 — едва заметно, 5 — ярко выражено. Повторное нажатие снимает оценку.</small>
+        <Radar data={[o]} />
+        {axes.map((k) => (
+          <Rating key={k} k={k} o={o} />
+        ))}
+      </details>
       <details>
-        <summary>Дегустация и заваривание</summary>
+        <summary>Дата, урожай и заваривание</summary>
         <div className="grid">
-          {grades.slice(0, -1).map((k) => (
-            <Pick key={k} obj={o} k={k} options={['', '1', '2', '3', '4', '5']} label={k} />
-          ))}
+          <Time obj={e} />
+          <Field obj={o} k="Урожай" label="Урожай" text />
           {['Лист, г', 'Гайвань, мл', 'Нагрев, °C', 'Проливы, с'].map((k) => (
             <Field obj={o} k={k} label={k} key={k} text />
           ))}
@@ -62,17 +95,17 @@ function Note({ e }: { e: Experiment }) {
           if (!measurementsOK(e.post)) return
           e.postValues = water(e.post).v
           app.experiments = [e, ...app.experiments.filter((x) => x.id !== e.id)]
-          save('Эксперимент сохранён')
+          save('Запись сохранена')
         }}
       >
-        Сохранить эксперимент
+        Сохранить в журнал
       </Submit>
     </>
   )
 }
 export function record(c: Calculation) {
   open(
-    'Запись эксперимента',
+    'Дегустация чая',
     <Note
       e={structuredClone({ ...c, id: uid(), created: now(), data: {}, post: blank(), postValues: {} })}
     />,
@@ -131,6 +164,7 @@ function Compare({ list }: { list: (Experiment | Measurement)[] }) {
   })
   return (
     <>
+      <TasteChart entries={list.filter((x): x is Experiment => 'result' in x)} />
       {list.map((x) => (
         <div key={x.id}>
           <b>{local(x.created)}</b>
@@ -186,13 +220,26 @@ function Entry({ e }: { e: Experiment }) {
   const d = e.draft
   return (
     <>
-      <h3>
-        {e.data.Чай || 'Без названия'} {e.data.Оценка && '★ ' + e.data.Оценка}
-      </h3>
+      <div className="row">
+        <h3>
+          {e.data.Чай || 'Без названия'} {e.data.Оценка && '★ ' + e.data.Оценка}
+        </h3>
+        <TastePreview e={e} />
+      </div>
       <p>
         {d.source} · {d.profile || 'Свой профиль'} · {d.volume} л · {e.result.status}
       </p>
-      <p>{e.data.Комментарий}</p>
+      {e.data.Категория && <span className="tag">{e.data.Категория}</span>}
+      <p className="note">{e.data.Комментарий}</p>
+      <div className="flavours">
+        {['Вкус воды', ...axes]
+          .filter((k) => e.data[k])
+          .map((k) => (
+            <span key={k}>
+              {k} <b>{e.data[k]}/5</b>
+            </span>
+          ))}
+      </div>
       <details>
         <summary>Снимок и фактические данные</summary>
         <small>
@@ -286,6 +333,7 @@ export function Journal() {
   const rows = list.filter((x) => {
     const source = 'source' in x ? x.source : x.draft.source
     return (
+      (!exp || !f.category || ('data' in x && x.data.Категория === f.category)) &&
       (!f.source || source === f.source) &&
       (!f.date ||
         local(x.created).slice(0, 8) ===
@@ -312,7 +360,7 @@ export function Journal() {
   return (
     <>
       <div className="chips">
-        {['Эксперименты', 'Источники воды'].map((name, i) => (
+        {['Мои дегустации', 'Источники воды'].map((name, i) => (
           <button
             className={exp === !i ? 'selected' : ''}
             key={i}
@@ -328,21 +376,49 @@ export function Journal() {
       <article>
         <div className="grid">
           <Field obj={f} k="q" label="Поиск" placeholder="Чай, профиль, заметки" text />
-          <Select
-            value={f.source || ''}
-            options={[['', 'Все'], ...app.sources]}
-            label="Источник"
-            set={(v) => (f.source = v)}
-          />
-          <Field obj={f} k="date" label="Дата" type="date" />
           {exp && (
-            <Pick obj={f} k="order" options={[['', 'По дате'], 'По оценке']} label="Сортировка" />
+            <Pick
+              obj={f}
+              k="category"
+              label="Вид чая"
+              options={[
+                ['', 'Все виды'],
+                ...new Set([
+                  ...categories,
+                  ...app.experiments.map((x) => x.data.Категория).filter(Boolean),
+                ]),
+              ]}
+            />
           )}
         </div>
+        <details>
+          <summary>Источник, дата и сортировка</summary>
+          <div className="grid">
+            <Select
+              value={f.source || ''}
+              options={[['', 'Все'], ...app.sources]}
+              label="Источник"
+              set={(v) => (f.source = v)}
+            />
+            <Field obj={f} k="date" label="Дата" type="date" />
+            {exp && (
+              <Pick obj={f} k="order" options={[['', 'По дате'], 'По оценке']} label="Сортировка" />
+            )}
+          </div>
+        </details>
         <footer>
           {exp ? (
-            <button className="primary" onClick={() => go('calculator')}>
-              К расчёту
+            <button
+              className="primary"
+              onClick={() => {
+                try {
+                  record(calculate(app))
+                } catch {
+                  say('Сначала проверьте параметры воды в калькуляторе')
+                }
+              }}
+            >
+              Оценить чай с текущей водой
             </button>
           ) : (
             <button className="primary" onClick={() => edit()}>
@@ -376,12 +452,13 @@ export function Journal() {
             <button onClick={() => remove(selected.map((x) => x.id))}>Удалить выбранные</button>
           )}
         </footer>
+        {exp && <TasteTable entries={rows as Experiment[]} ids={ids} choose={choose} />}
         {!exp && !!rows.length && <Graph rows={rows as Measurement[]} f={f} />}
       </article>
       {!rows.length && (
         <article>
           Нет записей.{' '}
-          {exp ? 'Сохраните эксперимент из калькулятора.' : 'Добавьте первый замер источника.'}
+          {exp ? 'Добавьте комментарий и оцените вкус чая.' : 'Добавьте первый замер источника.'}
         </article>
       )}
       {rows.map((x) => (

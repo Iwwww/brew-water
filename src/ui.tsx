@@ -64,6 +64,8 @@ export function say(text: string) {
   }, 3500)
 }
 export function open(label: string, body: ReactNode) {
+  clearTimeout(notice)
+  toast = ''
   title = label
   modal = body
   render()
@@ -92,7 +94,7 @@ export function Dialog() {
           <X />
         </button>
       </header>
-      {modal}
+      <div className="dialogBody">{modal}</div>
       {toast && <p role="status">{toast}</p>}
     </dialog>
   )
@@ -146,7 +148,11 @@ export function Field({
     <label className="field">
       {label}
       {multi ? (
-        <textarea value={obj[k] ?? ''} onChange={(e) => edit(e.target.value)} />
+        <textarea
+          placeholder={placeholder}
+          value={obj[k] ?? ''}
+          onChange={(e) => edit(e.target.value)}
+        />
       ) : (
         <span className="input">
           <input

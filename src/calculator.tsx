@@ -27,7 +27,7 @@ import {
 } from './domain'
 import { available, calculate, type Calculation } from './state'
 import { WaterCard, WaterFields } from './water'
-import { BottleIcon, wizard } from './stocks'
+import { BottleIcon } from './stocks'
 import { fromCalc, limit, apply, collection, pref } from './recipes'
 import { record } from './journal'
 function Volume() {
@@ -35,13 +35,6 @@ function Volume() {
     bottles = available(app)
   return (
     <article>
-      <h2>
-        <i>2</i>Объём и концентраты
-      </h2>
-      <div className="volume">
-        <Chips obj={d as unknown as Raw} k="volume" options={[0.25, 0.5, 0.75, 1, 1.5, 2, 3, 5]} />
-        <Field obj={d as unknown as Raw} k="volume" label="Объём" unit="л" min={0.001} max={100} />
-      </div>
       <details>
         <summary>
           <span className="dots">
@@ -109,7 +102,7 @@ function Volume() {
     </article>
   )
 }
-function Targets() {
+function Targets({ c }: { c?: Calculation }) {
   const d = app.draft,
     w = water(d.raw),
     list = collection(),
@@ -129,7 +122,7 @@ function Targets() {
   }
   const enabled = app.inventory.some((v, i) => i > 2 && v.on) || !!d.targets.Na || !!d.targets.K
   function slider(k: string) {
-    const i = basic.indexOf(k),
+    const i = k === 'GH' ? (d.ghSource === 'Mg' ? 0 : 1) : basic.indexOf(k),
       s = salts[i],
       v = num(d.targets[k]),
       b =
@@ -140,11 +133,12 @@ function Targets() {
       <div className="slider" key={k} style={{ '--tone': s.color } as React.CSSProperties}>
         <div className="row">
           <b>
-            <em>{symbols[k]}</em> {['Магний', 'Кальций', 'Щёлочность'][i]}
+            <em>{symbols[k]}</em>{' '}
+            {k === 'GH' ? 'Общая жёсткость' : ['Магний', 'Кальций', 'Щёлочность'][i]}
           </b>
           <small>
             {w.v[k] == null || d.add.includes(k) ? 'Добавить' : 'Цель'} · мг/л
-            {k === 'KH' ? ' CaCO₃' : ''}
+            {['GH', 'KH'].includes(k) ? ' CaCO₃' : ''}
           </small>
         </div>
         <div className="row">
@@ -152,10 +146,14 @@ function Targets() {
             aria-label={symbols[k] + ' ползунок'}
             type="range"
             min="0"
-            max={limit(k)}
+            max={k === 'GH' ? 200 : limit(k)}
             step=".1"
             value={v ?? 0}
-            style={{ '--fill': ((v ?? 0) * 100) / limit(k) + '%' } as React.CSSProperties}
+            style={
+              {
+                '--fill': ((v ?? 0) * 100) / (k === 'GH' ? 200 : limit(k)) + '%',
+              } as React.CSSProperties
+            }
             onChange={(e) => edit(k, e.target.value)}
           />
           <Field obj={d.targets} k={k} label={symbols[k]} max={limit(k)} change={(x) => edit(k, x)} />
@@ -163,13 +161,25 @@ function Targets() {
             <RotateCcw />
           </button>
         </div>
-        {b && (
-          <details>
-            <summary>
-              {v == null
-                ? 'Ввод по массе соли'
-                : 'Эквивалент ' + fmt(v / factor) + ' мг/л ' + formula(b.i, b.h)}
-            </summary>
+        {c && (
+          <div className="live-dose">
+            {c.bottles.map(
+              (item, j) =>
+                item.c[k] > 0 && (
+                  <span key={item.id}>
+                    {salts[item.i].label} → <b>{fmt(c.result.actual[j], 5, 1)} мл</b>
+                    {!d.exact && ' · ' + Math.round(c.result.actual[j] / num(item.step)!) + ' дел.'}
+                  </span>
+                ),
+            )}
+          </div>
+        )}
+        {b && k !== 'GH' && (
+          <details className="equiv">
+            <summary>{v == null ? 'Ввод по массе соли' : 'По массе соли'}</summary>
+            <small>
+              Эквивалент {v == null ? '—' : fmt(v / factor)} мг/л {formula(b.i, b.h)}
+            </small>
             <Field
               obj={alt}
               k={k}
@@ -185,17 +195,64 @@ function Targets() {
                 <button onClick={() => magnesiumOnly('24')}>Только 24 мг/л Mg²⁺</button>
               </div>
             )}
-            <small>Эквивалент всей цели для этой формы. Доза справа учитывает исходную воду.</small>
+            <small>Эквивалент всей цели для этой формы. Дозировка учитывает исходную воду.</small>
           </details>
         )}
       </div>
     )
   }
+  const hardness =
+    !!d.ghSource && num(d.targets.Mg) == null && num(d.targets.Ca) == null && d.targets.GH !== undefined
   return (
-    <article>
-      <h2>
-        <i>3</i>Профиль воды
-      </h2>
+    <article className="targets">
+      <h2>Какую воду получить?</h2>
+      <div className="row">
+        <b>Объём воды, л</b>
+        <a
+          href="#water"
+          onClick={(e) => {
+            e.preventDefault()
+            const el = document.querySelector<HTMLDetailsElement>('#water')!
+            el.open = true
+            el.scrollIntoView({ block: 'center' })
+          }}
+        >
+          {d.source} · замеры
+        </a>
+      </div>
+      <div className="volume">
+        <Chips obj={d as unknown as Raw} k="volume" options={[0.25, 0.5, 0.75, 1, 1.5, 2, 3, 5]} />
+        <Field obj={d as unknown as Raw} k="volume" label="Объём" unit="л" min={0.001} max={100} />
+      </div>
+      <div className="chips modes">
+        {['Магний и кальций', 'Общая жёсткость'].map((name, i) => (
+          <button
+            key={i}
+            className={hardness === !!i ? 'selected' : ''}
+            onClick={() => {
+              if (hardness === !!i) return
+              if (i) {
+                alt.oldMg = d.targets.Mg ?? ''
+                alt.oldCa = d.targets.Ca ?? ''
+                d.targets.GH = fmt(gh(num(d.targets.Mg) ?? 0, num(d.targets.Ca) ?? 0))
+                delete d.targets.Mg
+                delete d.targets.Ca
+                d.ghSource = 'Mg'
+              } else {
+                delete d.targets.GH
+                d.ghSource = ''
+                d.targets.Mg = alt.oldMg ?? ''
+                d.targets.Ca = alt.oldCa ?? ''
+              }
+              d.profile = ''
+              d.add = d.add.filter((k) => !['GH', 'Mg', 'Ca'].includes(k))
+              update()
+            }}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
       <Select
         label="Рецепт"
         value={list.find((x) => x.name === d.profile)?.id ?? ''}
@@ -205,8 +262,10 @@ function Targets() {
         ]}
         set={(v) => {
           const p = list.find((p) => p.id === v)
-          if (p) apply(p)
-          else d.profile = ''
+          if (p) {
+            for (const k in alt) delete alt[k]
+            apply(p)
+          } else d.profile = ''
         }}
       />
       {(d.targets.pH || d.targets.TDS) && (
@@ -214,13 +273,25 @@ function Targets() {
           Справочно · pH {d.targets.pH || '—'} · TDS {d.targets.TDS || '—'} ppm
         </p>
       )}
-      {basic.map(slider)}
+      {hardness && (
+        <Select
+          label="Чем повысить жёсткость"
+          value={d.ghSource}
+          set={(v) => (d.ghSource = v)}
+          options={[
+            ['Mg', 'Магний'],
+            ['Ca', 'Кальций'],
+          ]}
+        />
+      )}
+      {(hardness ? ['GH', 'KH'] : basic).map(slider)}
       <Tick
         value={d.advanced}
         set={(v) => {
           d.advanced = v
           if (!v) {
-            for (const k of ['GH', 'SO4', 'Cl', ...(enabled ? [] : ['Na', 'K'])]) delete d.targets[k]
+            for (const k of [...(hardness ? [] : ['GH']), 'SO4', 'Cl', ...(enabled ? [] : ['Na', 'K'])])
+              delete d.targets[k]
             d.profile = ''
           }
         }}
@@ -230,31 +301,35 @@ function Targets() {
       </Tick>
       {(enabled || d.advanced) && (
         <div className="grid">
-          {(d.advanced ? ['Na', 'K', 'Cl', 'SO4', 'GH'] : ['Na', 'K']).map((k) => (
-            <Field
-              key={k}
-              obj={d.targets}
-              k={k}
-              label={
-                symbols[k] +
-                (w.v[k] == null || d.add.includes(k) ? ' добавить' : ' цель') +
-                ' мг/л' +
-                (k === 'GH' ? ' CaCO₃' : '')
-              }
-              max={limit(k)}
-              change={(v) => edit(k, v)}
-            />
-          ))}
+          {(d.advanced ? ['Na', 'K', 'Cl', 'SO4', ...(hardness ? [] : ['GH'])] : ['Na', 'K']).map(
+            (k) => (
+              <Field
+                key={k}
+                obj={d.targets}
+                k={k}
+                label={
+                  symbols[k] +
+                  (w.v[k] == null || d.add.includes(k) ? ' добавить' : ' цель') +
+                  ' мг/л' +
+                  (k === 'GH' ? ' CaCO₃' : '')
+                }
+                max={limit(k)}
+                change={(v) => edit(k, v)}
+              />
+            ),
+          )}
         </div>
       )}
       {d.advanced && (
         <>
-          <Pick
-            obj={d as unknown as Raw}
-            k="ghSource"
-            label="Если задана только GH"
-            options={[['', 'Выберите источник'], 'Mg', 'Ca']}
-          />
+          {!hardness && (
+            <Pick
+              obj={d as unknown as Raw}
+              k="ghSource"
+              label="Если задана только GH"
+              options={[['', 'Выберите источник'], 'Mg', 'Ca']}
+            />
+          )}
           <Field
             obj={alt}
             k="HCO3"
@@ -445,37 +520,47 @@ export function Result({ c, history = false }: { c: Calculation; history?: boole
       </div>
       <div className="status">
         {r.warn.length || r.status === 'Недостаточно данных' ? <Info /> : <CheckCircle2 />}
-        <b>{r.status}</b>
+        <b>
+          {r.status === 'Недостаточно данных' &&
+          r.warn.length === 1 &&
+          r.warn[0].startsWith('Известна только')
+            ? 'Показаны добавки к исходной воде'
+            : r.status}
+        </b>
       </div>
       {r.warn.map((x, j) => (
         <small className="warn" key={j}>
-          {x}
+          {x.startsWith('Известна только') ? 'Для прогноза итогового состава укажите замеры воды.' : x}
         </small>
       ))}
       {demo && (
         <small className="warn">
-          Демо · подтвердите формы солей и реальную крепость в разделе «Концентраты».
+          Демо · <a href="#/concentrates">Настроить свои концентраты</a>
         </small>
       )}
       {!history && (
         <>
-          <button className="primary full" onClick={() => record(c)}>
-            <NotebookPen />
-            Сохранить эксперимент
+          <button className="primary full" onClick={() => fromCalc(c)}>
+            <Bookmark />
+            Сохранить рецепт
           </button>
           <div className="actions">
             <button onClick={() => copy(text)}>
               <Copy />
               Копировать дозировку
             </button>
-            <button onClick={() => fromCalc(c)}>
-              <Bookmark />В рецепты
+            <button onClick={() => record(c)}>
+              <NotebookPen />
+              Оценить чай
             </button>
           </div>
         </>
       )}
       <hr />
-      <Composition c={c} />
+      <details>
+        <summary>Ионный состав и отклонения</summary>
+        <Composition c={c} />
+      </details>
       <details>
         <summary>Как считается?</summary>
         <p>
@@ -518,11 +603,11 @@ export function Calculator() {
     <>
       {!app.done && (
         <section className="welcome">
-          <h2>Настройте лабораторию</h2>
-          <p>Выберите соли, объём бутылочек и шаг шприца.</p>
+          <h2>Попробуйте на примере</h2>
+          <p>Двигайте ползунки или выберите рецепт.</p>
           <div className="actions">
-            <button className="primary" onClick={wizard}>
-              Начать настройку <ArrowRight />
+            <button className="primary" onClick={() => (location.hash = '/concentrates')}>
+              Мои концентраты <ArrowRight />
             </button>
             <button
               className="text"
@@ -538,9 +623,12 @@ export function Calculator() {
       )}
       <div className="columns">
         <section>
-          <WaterCard />
+          <Targets c={c} />
+          <details id="water" className="drawer">
+            <summary>Исходная вода · {app.draft.source}</summary>
+            <WaterCard />
+          </details>
           <Volume />
-          <Targets />
         </section>
         <aside>{c ? <Result c={c} /> : <article role="alert">{error}</article>}</aside>
       </div>

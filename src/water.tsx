@@ -159,9 +159,6 @@ export function WaterCard() {
     o = d.raw
   return (
     <article>
-      <h2>
-        <i>1</i>Исходная вода
-      </h2>
       <Source source={d.source} set={(x) => loadMeasure(x)} />
       {o.when && <small>Замер от {local(o.when)}</small>}
       <WaterFields o={o} compact />

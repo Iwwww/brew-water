@@ -48,6 +48,7 @@ export function apply(p: Recipe | Profile, full = false) {
     return
   d.profile = p.name + (full ? ' • полная формула' : '')
   d.targets = toRaw(targets)
+  d.ghSource = 'ghSource' in p ? (p.ghSource ?? '') : ''
   d.add = [...add, ...missing]
   d.prefs = 'prefs' in p ? p.prefs : []
   d.advanced = Object.keys(targets).some(
@@ -61,33 +62,42 @@ function Editor({ p, edit }: { p: Recipe; edit: boolean }) {
   return (
     <>
       <Field obj={p as unknown as Raw} k="name" label="Название" text />
+      <p className="soft">
+        {Object.keys(editorTargets)
+          .filter((k) => num(editorTargets[k]) != null)
+          .map((k) => (symbols[k] || k) + (p.add.includes(k) ? ' +' : ' ') + fmt(num(editorTargets[k])))
+          .join(' · ') || 'Введите цели ниже'}
+      </p>
       <Field obj={p as unknown as Raw} k="group" label="Виды чая и теги" text />
       <Field obj={p as unknown as Raw} k="aim" label="Комментарий" multi />
-      <div className="grid">
-        {[...keys.filter((k) => k !== 'HCO3'), 'TDS', 'pH'].map((k) => (
-          <div key={k}>
-            <Field
-              obj={editorTargets}
-              k={k}
-              label={
-                (symbols[k] || k) +
-                (k === 'pH' ? ' (справочно)' : k === 'TDS' ? ' ppm (справочно)' : ' мг/л') +
-                (['GH', 'KH'].includes(k) ? ' CaCO₃' : '')
-              }
-              max={limit(k)}
-            />
-            {keys.includes(k) && (
-              <Tick value={p.add.includes(k)} set={() => (p.add = toggle(p.add, k))}>
-                Добавка
-              </Tick>
-            )}
-          </div>
-        ))}
-      </div>
-      <Tick value={p.prefs.length} set={(x) => (p.prefs = x ? pref() : [])}>
-        Запомнить предпочтительные соли
-      </Tick>
-      {!!p.prefs.length && <p>{p.prefs.map((i) => salts[i].label).join(' • ')}</p>}
+      <details open={Object.keys(p.targets).length === 0 ? true : undefined}>
+        <summary>Цели и предпочтительные соли</summary>
+        <div className="grid">
+          {[...keys.filter((k) => k !== 'HCO3'), 'TDS', 'pH'].map((k) => (
+            <div key={k}>
+              <Field
+                obj={editorTargets}
+                k={k}
+                label={
+                  (symbols[k] || k) +
+                  (k === 'pH' ? ' (справочно)' : k === 'TDS' ? ' ppm (справочно)' : ' мг/л') +
+                  (['GH', 'KH'].includes(k) ? ' CaCO₃' : '')
+                }
+                max={limit(k)}
+              />
+              {keys.includes(k) && (
+                <Tick value={p.add.includes(k)} set={() => (p.add = toggle(p.add, k))}>
+                  Добавка
+                </Tick>
+              )}
+            </div>
+          ))}
+        </div>
+        <Tick value={p.prefs.length} set={(x) => (p.prefs = x ? pref() : [])}>
+          Запомнить предпочтительные соли
+        </Tick>
+        {!!p.prefs.length && <p>{p.prefs.map((i) => salts[i].label).join(' • ')}</p>}
+      </details>
       <Submit
         click={() => {
           if (
@@ -122,12 +132,14 @@ export function recipe(
   name = '',
   source?: Recipe | Profile,
   prefs: number[] = [],
+  ghSource = '',
 ) {
   const edit = !!source && 'created' in source
   const p: Recipe = edit
     ? structuredClone(source)
     : {
         targets,
+        ghSource: ghSource === 'Mg' || ghSource === 'Ca' ? ghSource : '',
         add: [...add],
         name,
         id: uid(),
@@ -167,6 +179,7 @@ export function fromCalc(c: Calculation, result = false) {
     (c.draft.profile || 'Мой профиль') + (result && incomplete ? ' • добавки' : ''),
     undefined,
     c.draft.prefs,
+    c.draft.ghSource,
   )
 }
 export function Bars({ data }: { data: Values }) {

@@ -13,6 +13,8 @@ import {
   Download,
   FileSpreadsheet,
   FlaskRound,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from 'lucide-react'
 import { salts, basic, type Raw } from './domain'
 import { initial, parseBackup, merge, storageKey, type State } from './state'
@@ -199,12 +201,14 @@ function App() {
     }
   }, [])
   document.documentElement.dataset.theme = app.settings.theme
+  const hidden = !!app.settings.hideSidebar
+  document.documentElement.dataset.sidebar = hidden ? 'hidden' : 'visible'
   const Page = [Calculator, Stocks, Recipes, Journal, Settings][page]
   return (
     <>
-      <nav>
+      <nav id="navigation" aria-label="Разделы">
         <div className="brand">
-          <img src="./leaf.svg" alt="" />
+          <img src="./seal.svg" alt="" />
           Tea Water Lab
         </div>
         {icons.map((Icon, i) => (
@@ -213,6 +217,7 @@ function App() {
             {names[i]}
           </a>
         ))}
+        <div className="engraving" aria-hidden="true" />
         <div className="local">
           <HardDrive />
           <div>
@@ -223,7 +228,25 @@ function App() {
       </nav>
       <main>
         <header>
-          <h1>{names[page]}</h1>
+          <div className="pageTitle">
+            <button
+              className="collapse"
+              aria-label={hidden ? 'Показать меню' : 'Скрыть меню'}
+              title={hidden ? 'Показать меню' : 'Скрыть меню'}
+              aria-controls="navigation"
+              aria-expanded={!hidden}
+              onClick={() => {
+                app.settings.hideSidebar = hidden ? '' : '1'
+                update()
+              }}
+            >
+              {hidden ? <PanelLeftOpen /> : <PanelLeftClose />}
+            </button>
+            <h1>{names[page]}</h1>
+          </div>
+          <div className="rule" aria-hidden="true">
+            <span>✦</span>
+          </div>
           <div className="actions">
             {page === 0 && app.settings.demo && (
               <span className="demo">

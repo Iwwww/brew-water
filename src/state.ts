@@ -59,6 +59,7 @@ const bottle = z
 const recipe = z.object({
   id,
   name: id,
+  ghSource: z.enum(['Mg', 'Ca', '']).optional(),
   group: str,
   aim: str,
   targets: values,

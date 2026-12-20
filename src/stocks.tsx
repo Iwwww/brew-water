@@ -7,7 +7,6 @@ import {
   save,
   open,
   go,
-  update,
   say,
   fmt,
   local,
@@ -22,30 +21,41 @@ import {
 export function BottleIcon({ i }: { i: number }) {
   const s = salts[i]
   return (
-    <svg className="bottle" viewBox="0 0 42 60" aria-hidden="true" style={{ color: s.color }}>
-      <defs>
-        <linearGradient id={'glass' + i}>
-          <stop stopColor="currentColor" stopOpacity=".4" />
-          <stop offset=".18" stopColor="white" stopOpacity=".7" />
-          <stop offset=".53" stopColor="currentColor" stopOpacity=".07" />
-          <stop offset="1" stopColor="currentColor" stopOpacity=".45" />
-        </linearGradient>
-      </defs>
+    <svg
+      className="bottle"
+      viewBox="0 0 44 64"
+      aria-hidden="true"
+      fill="none"
+      style={{ color: s.color }}
+      stroke="currentColor"
+    >
       <path
-        d="M13 10h16v6q9 3 9 10v26q0 5-6 5H10q-6 0-6-5V26q0-7 9-10Z"
+        d="M14 13v6Q5 21 5 29v27q0 5 5 5h24q5 0 5-5V29q0-8-9-10v-6Z"
         fill="currentColor"
-        fillOpacity=".14"
-        stroke="currentColor"
-        strokeWidth="1.3"
+        fillOpacity=".08"
+        strokeWidth="1.5"
       />
-      <rect x="6" y="26" width="30" height="29" rx="4" fill="currentColor" />
-      <rect x="5" y="21" width="32" height="35" rx="5" fill={'url(#glass' + i + ')'} />
-      <rect x="10" y="2" width="22" height="10" rx="2" fill="currentColor" />
-      {[13, 16, 19, 22, 25, 28].map((x) => (
-        <path key={x} d={'M' + x + ' 4v6'} stroke="white" opacity=".36" />
-      ))}
-      <rect x="5" y="29" width="32" height="18" fill="white" rx="1" />
-      <text x="21" y="41.5" textAnchor="middle" fill="currentColor" fontWeight="bold" fontSize="11">
+      <path d="M8 29q0-6 9-8v-6m10 0v6q9 2 9 8M9 33v21M35 32v22" strokeWidth="1" />
+      <path
+        d="M8 29q8-2 14 0t14 0v26q0 3-4 3H12q-4 0-4-3Z"
+        fill="currentColor"
+        fillOpacity=".48"
+        strokeWidth="1"
+      />
+      <path d="M14 3h16l-1 7H15Z" fill="#caa871" stroke="#946c3e" strokeWidth="1.2" />
+      <path d="M17 5l1 3m3-4v3m5-1v2" stroke="#946c3e" strokeWidth="1" />
+      <rect x="11" y="10" width="22" height="4" rx="1" strokeWidth="1.4" />
+      <path d="M6 33h32v18H6Z" fill="var(--paper)" strokeWidth="1" />
+      <text
+        x="22"
+        y="46"
+        fontFamily="Georgia,serif"
+        textAnchor="middle"
+        fill="var(--ink)"
+        stroke="none"
+        fontWeight="bold"
+        fontSize="12"
+      >
         {s.key === 'KH' ? s.a : s.key}
       </text>
     </svg>
@@ -87,9 +97,7 @@ function Config({ i, compact = false }: { i: number; compact?: boolean }) {
               placeholder="Принято 100%"
             />
           </div>
-          <Tick value={o.confirmed} set={(v) => (o.confirmed = v ? '1' : '')}>
-            Форма подтверждена по упаковке
-          </Tick>
+          <small>Сверьте форму соли с упаковкой.</small>
         </>
       )}
     </div>
@@ -141,6 +149,27 @@ function make(i: number, o: Raw, status: Bottle['status']): Bottle {
     solvent: o.solvent,
   }
 }
+function storeSolutions(list: Bottle[]) {
+  const ids = list.map((b) => b.i)
+  app.stocks = app.stocks.filter(
+    (b) => !ids.includes(b.i) || b.status !== 'Готов' || !b.id.startsWith('library-'),
+  )
+  for (const b of list) {
+    b.id = 'library-' + uid()
+    b.status = 'Готов'
+    app.draft.choices[b.i] = b.id
+    app.stocks.unshift(b)
+  }
+  app.draft.disabled = app.draft.disabled.filter((i) => !ids.includes(i))
+  app.done = true
+  app.settings.demo = ''
+  save('Концентраты в библиотеке. Дозы пересчитаны.')
+}
+function solution(i: number, o: Raw) {
+  if (!validTool(num(o.cap || app.settings.cap) ?? 0, num(o.step || app.settings.step) ?? 0))
+    throw Error('Проверьте параметры шприца')
+  return make(i, o, 'Готов')
+}
 function defaults(plan: boolean) {
   const s = app.settings
   if (
@@ -160,18 +189,19 @@ function defaults(plan: boolean) {
       v.ml = s.ml
       v.mode = i === 6 ? 'г/л' : 'Номинал'
       v.value = i === 5 ? '0,5' : i === 6 ? '10' : s.nominal
-      const b = make(i, v, 'План')
+      const b = solution(i, v)
       if (plan) plans.push(b)
     })
   } catch (e) {
     return say(String(e))
   }
   app.inventory = items
-  app.stocks.unshift(...plans)
+
   app.done = true
   s.demo = ''
   app.draft.volume = s.volume
-  save(plan ? 'Планы созданы' : 'Настройки сохранены')
+  if (plan) storeSolutions(plans)
+  else save('Настройки сохранены')
   go('concentrates')
 }
 export function Wizard() {
@@ -200,8 +230,8 @@ export function Wizard() {
         <>
           <Tools />
           <p>
-            Планы не становятся активными до подтверждения приготовления. Существующие бутылочки можно
-            внести по фактической массе.
+            Сохранённые концентраты сразу используются в калькуляторе. В библиотеке можно изменить массу
+            и объём.
           </p>
         </>
       )}
@@ -220,7 +250,7 @@ export function Wizard() {
           <>
             <button onClick={() => defaults(false)}>Ввести готовые растворы</button>
             <button className="primary" onClick={() => defaults(true)}>
-              Создать планы
+              Сохранить набор
             </button>
           </>
         )}
@@ -285,69 +315,90 @@ function Editor({ i }: { i: number }) {
   }
   const scale = num(cfg.scale),
     g = b && scale ? Math.round(b.g / scale) * scale : 0
-  function commit(prepared: boolean) {
-    if (!b) return
-    if (!num(cfg.scale, 1000, 0.000001)) return say('Укажите шаг весов в настройках')
-    if (!validTool(num(o.cap || cfg.cap) ?? 0, num(o.step || cfg.step) ?? 0))
-      return say('Проверьте параметры шприца')
-    if (prepared) {
-      if (o.mode === 'Существующий, г' && !o.checked) return say('Подтвердите полное растворение')
-      if (!o.confirmed) return say('Подтвердите форму соли')
-      const actual = prompt(
-        'Фактически взвешенная масса, г',
-        o.mode === 'Номинал' ? fmt(g, 6) : fmt(b.g, 8),
-      )
-      if (actual === null) return
-      try {
-        b = make(i, { ...o, mode: 'Существующий, г', value: actual }, 'Готов')
-      } catch (e) {
-        return say(String(e))
-      }
-      app.draft.choices[i] = b.id
-      app.settings.demo = ''
-      app.done = true
+  const saved =
+    app.stocks.find((x) => x.id === app.draft.choices[i] && x.status === 'Готов') ??
+    app.stocks.find((x) => x.i === i && x.status === 'Готов')
+  function commit() {
+    try {
+      storeSolutions([solution(i, o)])
+    } catch (e) {
+      say(String(e))
     }
-    app.stocks.unshift({ ...b, note: b.note + (!o.confirmed ? ' (форма не подтверждена)' : '') })
-    save(prepared ? 'Раствор активирован' : 'План сохранён')
   }
   return (
     <article>
-      <Config i={i} />
-      <Chips obj={o} k="ml" options={[50, 100, 250, 500, 1000]} />
-      <div className="grid">
-        <Field obj={o} k="ml" label="Итоговый объём, мл" min={0.01} max={10000} />
-        <Field obj={o} k="temp" label="Температура, °C" max={100} />
-        <Pick
-          obj={o}
-          k="mode"
-          label="Способ расчёта"
-          options={[...(i !== 6 ? ['Номинал'] : []), 'г на бутылку', 'г/л', 'Существующий, г']}
-        />
-        <Field
-          obj={o}
-          k="value"
-          min={0.000001}
-          label={o.mode === 'Номинал' ? 'CaCO₃, мг/л на 1 мл в 1 л' : o.mode}
-        />
+      <div className="row">
+        <BottleIcon i={i} />
+        <div className="grow">
+          <h3>{s.name}</h3>
+          {formula(i, +o.h)}
+        </div>
+        {saved && <span className="tag">В наборе</span>}
       </div>
-      {o.mode === 'Номинал' && <Chips obj={o} k="value" options={i === 5 ? [0.2, 0.5] : [5, 10, 20]} />}
-      {o.mode === 'Существующий, г' && (
-        <Tick value={o.checked} set={(v) => (o.checked = v ? '1' : '')}>
-          Подтверждаю полное растворение
-        </Tick>
+      {b && (
+        <div className="soft">
+          <h3>
+            {fmt(b.g, b.g < 0.1 ? 5 : 2)} г · {fmt(b.ml)} мл
+          </h3>
+          <p>
+            Растворите {fmt(b.g, b.g < 0.1 ? 5 : 2)} г {formula(i, b.h)} в части прохладной воды.
+            Долейте воду до {fmt(b.ml)} мл.{i === 1 && ' При растворении выделяется тепло.'}
+          </p>
+          <small>
+            {g > 0
+              ? 'На весах с шагом ' + cfg.scale + ' г — ' + fmt(g, 6) + ' г.'
+              : 'Нужны более точные весы.'}{' '}
+            {o.purity ? 'Чистота ' + o.purity + '%' : 'Принята чистота 100%'}.
+          </small>
+        </div>
+      )}
+      {saved && (
+        <p className="muted">
+          В калькуляторе · {formula(i, saved.h)} · {fmt(saved.g, 5)} г на {fmt(saved.ml)} мл
+        </p>
       )}
       <details>
-        <summary>Дата, шприц и заметка</summary>
+        <summary>Форма, объём и крепость</summary>
+        <Config i={i} />
+        <Chips obj={o} k="ml" options={[50, 100, 250, 500, 1000]} />
         <div className="grid">
-          <Field type="datetime-local" obj={o} k="date" label="Дата (по умолчанию сейчас)" />
-          <Pick obj={o} k="solvent" label="Растворитель" options={['Осмос', 'Питьевая вода']} />
-          <Field obj={o} k="cap" label="Шприц, мл" placeholder={cfg.cap} />
-          <Field obj={o} k="step" label="Шаг, мл" placeholder={cfg.step} />
+          <Field obj={o} k="ml" label="Итоговый объём, мл" min={0.01} max={10000} />
+          <Field obj={o} k="temp" label="Температура, °C" max={100} />
+          <Pick
+            obj={o}
+            k="mode"
+            label="Способ расчёта"
+            options={[...(i !== 6 ? ['Номинал'] : []), 'г на бутылку', 'г/л', 'Существующий, г']}
+          />
+          <Field
+            obj={o}
+            k="value"
+            min={0.000001}
+            label={o.mode === 'Номинал' ? 'CaCO₃, мг/л на 1 мл в 1 л' : o.mode}
+          />
         </div>
-        <Field obj={o} k="note" label="Заметка" multi />
+        {o.mode === 'Номинал' && (
+          <Chips obj={o} k="value" options={i === 5 ? [0.2, 0.5] : [5, 10, 20]} />
+        )}
+        {o.mode === 'Существующий, г' && (num(o.temp)! < 18 || num(o.temp)! > 25) && (
+          <Tick value={o.checked} set={(v) => (o.checked = v ? '1' : '')}>
+            Подтверждаю полное растворение
+          </Tick>
+        )}
+        <details>
+          <summary>Дата, шприц и заметка</summary>
+          <div className="grid">
+            <Field type="datetime-local" obj={o} k="date" label="Дата (по умолчанию сейчас)" />
+            <Pick obj={o} k="solvent" label="Растворитель" options={['Осмос', 'Питьевая вода']} />
+            <Field obj={o} k="cap" label="Шприц, мл" placeholder={cfg.cap} />
+            <Field obj={o} k="step" label="Шаг, мл" placeholder={cfg.step} />
+          </div>
+          <Field obj={o} k="note" label="Заметка" multi />
+        </details>
       </details>
       {b ? (
-        <div className="soft">
+        <details>
+          <summary>Ионный состав и точность</summary>
           <h3>
             {fmt(b.g, 2, 2)} г на {fmt(b.ml)} мл
           </h3>
@@ -368,15 +419,14 @@ function Editor({ i }: { i: number }) {
             {b.strength ? 'мг/л CaCO₃' : 'мг Na/мл'}. Предел {b.limit} г/л.{' '}
             {!b.verified && 'Растворимость не проверена.'}
           </small>
-        </div>
+        </details>
       ) : (
         <p className="bad">{error}</p>
       )}
       {b && (
         <footer>
-          <button onClick={() => commit(false)}>Сохранить план</button>
-          <button className="primary" onClick={() => commit(true)}>
-            Я приготовил раствор
+          <button className="primary" onClick={commit}>
+            {saved ? 'Обновить' : 'В библиотеку'}
           </button>
           <button aria-label="Копировать рецепт" onClick={() => copy(description(b!))}>
             <Copy />
@@ -386,86 +436,41 @@ function Editor({ i }: { i: number }) {
           </button>
         </footer>
       )}
-      {app.stocks
-        .filter((x) => x.i === i)
-        .map((x) => (
-          <details key={x.id}>
-            <summary>
-              {x.status} · {fmt(x.g, 4)} г · {local(x.created)}{' '}
-              {x.id === app.draft.choices[i] && ' • Активен'}
-            </summary>
-            <BottleInfo b={x} />
-            <footer>
-              {x.status === 'Готов' && (
-                <button
-                  onClick={() => {
-                    app.draft.choices[i] = x.id
-                    save('Выбран активный раствор')
-                  }}
-                >
-                  Активировать
-                </button>
-              )}
-              <button
-                onClick={() => {
-                  Object.assign(o, {
-                    ml: String(x.ml),
-                    h: String(x.h),
-                    purity: String(x.purity ?? ''),
-                    confirmed: '',
-                    mode: 'г на бутылку',
-                    value: fmt(x.g, 8),
-                    note: x.note,
-                    solvent: x.solvent,
-                    temp: String(x.temp),
-                    cap: x.cap,
-                    step: x.step,
-                  })
-                  update()
-                }}
-              >
-                В редактор
-              </button>
-              <button onClick={() => label(x)}>Этикетка</button>
-              {x.status !== 'Архив' && (
-                <button
-                  onClick={() => {
-                    if (confirm('Перенести в архив?')) {
-                      x.status = 'Архив'
-                      save()
-                    }
-                  }}
-                >
-                  В архив
-                </button>
-              )}
-            </footer>
-          </details>
-        ))}
     </article>
   )
 }
 export function Stocks() {
   return (
     <>
-      <div className="actions">
-        <button onClick={() => open('Добавить вещество', <InventoryDialog />)}>
-          <Plus />
-          Добавить вещество
-        </button>
-        <button
-          onClick={() => {
-            if (
-              confirm(
-                'Обновить черновики выбранных солей по настройкам и сохранить планы? Гипс и NaCl имеют собственную крепость.',
-              )
-            )
-              defaults(true)
-          }}
-        >
-          Одинаковая крепость
-        </button>
-      </div>
+      <article className="intro">
+        <h2>Моя библиотека</h2>
+        <p>
+          Для каждой соли нужна отдельная бутылочка. Сверьте форму на упаковке и сохраните набор. Дозы
+          сразу появятся в калькуляторе.
+        </p>
+        <div className="actions">
+          <button
+            className="primary"
+            onClick={() => {
+              try {
+                const list = app.inventory.flatMap((o, i) => (o.on ? [solution(i, o)] : []))
+                if (!list.length) return say('Выберите соли')
+                storeSolutions(list)
+                go('calculator')
+              } catch (e) {
+                say(String(e))
+              }
+            }}
+          >
+            Сохранить набор и рассчитать
+          </button>
+          <button onClick={() => open('Мои соли', <InventoryDialog />)}>
+            <Plus />
+            Выбрать соли
+          </button>
+          <button onClick={() => go('calculator')}>К дозировкам →</button>
+        </div>
+      </article>
       <article>
         <details>
           <summary>Приготовление и пределы растворимости</summary>
