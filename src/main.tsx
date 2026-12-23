@@ -179,7 +179,7 @@ function Settings() {
               Раскрывать все измерения
             </Tick>
             <Tick value={s.demo} set={(x) => (s.demo = x ? '1' : '')}>
-              Подставлять примеры вместо отсутствующих растворов
+              Демо-режим: подставлять примеры вместо растворов
             </Tick>
           </section>
           <section className="settings-group">
@@ -365,6 +365,22 @@ function App() {
         <header>
           <div className="pageTitle">
             <h1>{names[page]}</h1>
+            {app.settings.demo && (
+              <span
+                className="demo-flag"
+                title="Часть расчёта построена на примерах и не предназначена для приготовления"
+              >
+                <b>Демо-режим</b>
+                <button
+                  onClick={() => {
+                    app.settings.demo = ''
+                    update()
+                  }}
+                >
+                  Выключить демо
+                </button>
+              </span>
+            )}
           </div>
         </header>
         {warning && (

@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   Droplet,
   SlidersHorizontal,
+  Eraser,
 } from 'lucide-react'
 import { app, update, fmt, local, toggle, copy, Tick, Field, Select, Pick } from './ui'
 import {
@@ -25,7 +26,7 @@ import {
   type Raw,
 } from './domain'
 import { available, calculate, type Calculation } from './state'
-import { WaterCard, WaterFields } from './water'
+import { WaterCard, WaterFields, ClearFields, LoadHistory, SaveMeasure } from './water'
 import { BottleIcon } from './stocks'
 import { Bars, fromCalc, limit, apply, collection, pref } from './recipes'
 import { record } from './journal'
@@ -133,11 +134,7 @@ function Targets({ hasResult }: { hasResult: boolean }) {
             max={limit(k)}
             step=".1"
             value={v ?? 0}
-            style={
-              {
-                '--fill': ((v ?? 0) * 100) / limit(k) + '%',
-              } as React.CSSProperties
-            }
+            style={{ '--fill': ((v ?? 0) * 100) / limit(k) + '%' } as React.CSSProperties}
             onChange={(e) => edit(k, e.target.value)}
           />
           <Field
@@ -225,19 +222,42 @@ function Targets({ hasResult }: { hasResult: boolean }) {
           }}
         />
         {matchingRecipes.length === 1 && (
-          <details className="info-help"
-            onMouseEnter={(e) => { if (matchMedia('(hover: hover)').matches) e.currentTarget.open = true }}
-            onMouseLeave={(e) => { if (matchMedia('(hover: hover)').matches) e.currentTarget.open = false }}
+          <details
+            className="info-help"
+            onMouseEnter={(e) => {
+              if (matchMedia('(hover: hover)').matches) e.currentTarget.open = true
+            }}
+            onMouseLeave={(e) => {
+              if (matchMedia('(hover: hover)').matches) e.currentTarget.open = false
+            }}
           >
-            <summary aria-label="Информация о рецепте"><Info /></summary>
+            <summary aria-label="Информация о рецепте">
+              <Info />
+            </summary>
             <div>
               <b>{matchingRecipes[0].name}</b>
               <p>{matchingRecipes[0].aim}</p>
-              <Bars data={matchingRecipes[0].targets} add={'add' in matchingRecipes[0] ? matchingRecipes[0].add : []} />
+              <Bars
+                data={matchingRecipes[0].targets}
+                add={'add' in matchingRecipes[0] ? matchingRecipes[0].add : []}
+              />
               <small>мг/л · KH по CaCO₃</small>
             </div>
           </details>
         )}
+        <button
+          aria-label="Очистить цели"
+          title="Очистить цели"
+          onClick={() => {
+            d.targets = {}
+            d.add = []
+            d.profile = ''
+            for (const k in alt) delete alt[k]
+            update()
+          }}
+        >
+          <Eraser />
+        </button>
       </div>
       {d.profile && d.add.length > 0 && (
         <small>Часть целей применена как добавки к исходной воде.</small>
@@ -303,18 +323,6 @@ function Targets({ hasResult }: { hasResult: boolean }) {
         </Tick>
       </details>
       <div className="actions">
-        <button
-          className="text"
-          onClick={() => {
-            d.targets = {}
-            d.add = []
-            d.profile = ''
-            for (const k in alt) delete alt[k]
-            update()
-          }}
-        >
-          Очистить цели
-        </button>
         {hasResult && (
           <button
             className="dose-jump"
@@ -361,14 +369,24 @@ export function Composition({ c }: { c: Calculation }) {
     <>
       <small>мг/л · GH и KH в пересчёте на CaCO₃</small>
       <table className="composition-table">
-        <thead><tr><th>Показатель</th><th>Добавлено</th><th>Итог</th><th>Цель</th></tr></thead>
+        <thead>
+          <tr>
+            <th>Показатель</th>
+            <th>Добавлено</th>
+            <th>Итог</th>
+            <th>Цель</th>
+          </tr>
+        </thead>
         <tbody>
           {shown.map((k) => (
             <tr key={k}>
               <th scope="row">{symbols[k]}</th>
               <td>{fmt(r.added[k])}</td>
               <td>{fmt(r.final[k])}</td>
-              <td>{targets[k] != null && (r.mix[k] == null || draft.add.includes(k)) ? '+' : ''}{fmt(targets[k])}</td>
+              <td>
+                {targets[k] != null && (r.mix[k] == null || draft.add.includes(k)) ? '+' : ''}
+                {fmt(targets[k])}
+              </td>
             </tr>
           ))}
         </tbody>
@@ -462,12 +480,7 @@ export function Result({ c, history = false }: { c: Calculation; history?: boole
             ' мл' +
             (tool.rest > 1e-8 ? ' + ' + fmt(tool.rest, 6) + ' мл' : '')
           : tool.marks + ' дел. × ' + fmt(num(b.step), 6) + ' мл'
-      return {
-        b,
-        dose,
-        fraction: tool.rest / cap || (dose ? 1 : 0),
-        instruction,
-      }
+      return { b, dose, fraction: tool.rest / cap || (dose ? 1 : 0), instruction }
     })
     .filter(({ dose }) => dose > 0)
   const mix =
@@ -499,24 +512,6 @@ export function Result({ c, history = false }: { c: Calculation; history?: boole
         </h2>
         <b className="tag">{fmt(L * 1000)} мл</b>
       </div>
-      {demo && (
-        <div className="demo-banner">
-          <div>
-            <strong>Демо-режим</strong>
-            <small>Дозы с меткой «Пример» не предназначены для приготовления.</small>
-          </div>
-          {!history && (
-            <button
-              onClick={() => {
-                app.settings.demo = ''
-                update()
-              }}
-            >
-              Выключить демо
-            </button>
-          )}
-        </div>
-      )}
       {d.exact && (
         <small>
           Значения не округлены до делений шприца. Для приготовления используйте обычную дозировку.
@@ -581,35 +576,48 @@ export function Result({ c, history = false }: { c: Calculation; history?: boole
               : r.status}
         </b>
       </div>
-      {r.warn.map((x, j) => (
-        <small className="warn" key={j}>
-          {x.startsWith('Известна только')
-            ? 'Для прогноза итогового состава укажите замеры воды.'
-            : x}
-        </small>
-      ))}
+      {r.warn
+        .filter(
+          (x) =>
+            !x.startsWith('Известна только') || ![...keys, 'TDS', 'EC', 'pH'].some((k) => d.raw[k]),
+        )
+        .map((x, j) => (
+          <small className="warn" key={j}>
+            {x.startsWith('Известна только')
+              ? 'Для прогноза итогового состава укажите замеры воды.'
+              : x}
+          </small>
+        ))}
       {!history && (
         <>
-          <button className="primary full" onClick={() => fromCalc(c)}>
-            <Bookmark />
-            Сохранить цели как рецепт
-          </button>
-          <div className="actions result-actions">
+          <footer className="result-actions">
+            <button className="primary" onClick={() => fromCalc(c)}>
+              <Bookmark />
+              Сохранить цели как рецепт
+            </button>
             {!!doses.length && (
-              <button onClick={() => copy(text)}>
+              <button
+                aria-label={
+                  demo
+                    ? 'Копировать пример'
+                    : d.exact
+                      ? 'Копировать расчёт'
+                      : 'Копировать дозировку'
+                }
+                title="Копировать"
+                onClick={() => copy(text)}
+              >
                 <Copy />
-                {demo
-                  ? 'Копировать пример'
-                  : d.exact
-                    ? 'Копировать расчёт'
-                    : 'Копировать дозировку'}
               </button>
             )}
-            <button onClick={() => record(c)}>
+            <button
+              aria-label="Записать дегустацию"
+              title="Записать дегустацию"
+              onClick={() => record(c)}
+            >
               <NotebookPen />
-              Записать дегустацию
             </button>
-          </div>
+          </footer>
         </>
       )}
       <hr />
@@ -640,10 +648,10 @@ export function Result({ c, history = false }: { c: Calculation; history?: boole
         </p>
       </details>
       <details>
-        <summary>Безопасность и ограничения</summary>Берите питьевую воду. Добавляйте растворы по одному в
-        прохладную воду, перемешивая после каждого. Доведите до объёма и нагрейте. Не смешивайте
-        концентраты между собой. Расчёт до нагрева. Возможны осадок и изменение щёлочности. pH и TDS
-        не прогнозируются. Минерализация не обеззараживает воду.
+        <summary>Безопасность и ограничения</summary>Берите питьевую воду. Добавляйте растворы по
+        одному в прохладную воду, перемешивая после каждого. Доведите до объёма и нагрейте. Не
+        смешивайте концентраты между собой. Расчёт до нагрева. Возможны осадок и изменение
+        щёлочности. pH и TDS не прогнозируются. Минерализация не обеззараживает воду.
       </details>
     </article>
   )
@@ -661,7 +669,12 @@ export function Calculator() {
         <section>
           <Targets hasResult={!!c} />
           <details id="water" className="drawer">
-            <summary>Исходная вода · {app.draft.source}</summary>
+            <summary>
+              Исходная вода · {app.draft.source}
+              <SaveMeasure />
+              <LoadHistory />
+              <ClearFields />
+            </summary>
             <WaterCard />
           </details>
           <Volume />

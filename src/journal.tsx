@@ -245,7 +245,6 @@ function Graph({ rows, f }: { rows: Measurement[]; f: Raw }) {
           </div>
         ))}
       </div>
-      <small>По времени от раннего к позднему. Прочерк — нет замера.</small>
     </>
   )
 }

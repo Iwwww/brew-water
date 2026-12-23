@@ -1,5 +1,5 @@
 import { Droplets, Eraser, History, Plus, Save } from 'lucide-react'
-import { app, save, update, say, fmt, local, Field, Pick, Select, Tick } from './ui'
+import { app, save, update, say, fmt, local, open, close, Field, Pick, Select, Tick } from './ui'
 import { water, keys, maxMetric, symbols, deg, type Raw } from './domain'
 import { now, uid, type Measurement } from './state'
 export const units: Raw = {
@@ -160,6 +160,99 @@ export function WaterFields({ o, compact = false }: { o: Raw; compact?: boolean 
     </>
   )
 }
+export function ClearFields() {
+  const d = app.draft,
+    o = d.raw
+  if (!(latest(d.source) || Object.values(o).some((v) => v && v !== 'мг/л' && v !== '°d')))
+    return null
+  return (
+    <button
+      aria-label="Очистить поля"
+      title="Очистить поля"
+      onClick={(e) => {
+        e.preventDefault()
+        d.raw = blank()
+        update()
+      }}
+    >
+      <Eraser />
+    </button>
+  )
+}
+export function LoadHistory() {
+  const d = app.draft
+  const list = app.measurements.filter((m) => m.source === d.source)
+  if (!list.length) return null
+  return (
+    <button
+      aria-label="Загрузить замер"
+      title="Загрузить замер"
+      onClick={(e) => {
+        e.preventDefault()
+        open(
+          'Замеры · ' + d.source,
+          <ul className="measure-list">
+            {list.map((m) => (
+              <li key={m.id}>
+                <button
+                  onClick={() => {
+                    loadMeasure(d.source, m)
+                    close()
+                    say('Замер загружен')
+                  }}
+                >
+                  <b>{local(m.created)}</b>
+                  <small>
+                    {['TDS', 'EC', 'pH', ...keys]
+                      .filter((k) => m.raw[k])
+                      .map(
+                        (k) => (symbols[k] || k) + ' ' + m.raw[k] + (m.raw['zero' + k] ? '·0' : ''),
+                      )
+                      .join(' · ') || 'Пусто'}
+                  </small>
+                </button>
+              </li>
+            ))}
+          </ul>,
+        )
+      }}
+    >
+      <History />
+    </button>
+  )
+}
+export function SaveMeasure() {
+  const d = app.draft,
+    o = d.raw
+  const label = keys.some((k) => o['zero' + k]) ? 'Сохранить с допущением' : 'Сохранить измерение'
+  return (
+    <button
+      className="primary"
+      aria-label={label}
+      title={label}
+      onClick={(e) => {
+        e.preventDefault()
+        if (measurementsOK(o, true)) {
+          const m = measurement(
+            o,
+            d.source,
+            uid(),
+            o.measuredAt ? new Date(o.measuredAt).toISOString() : now(),
+          )
+          app.measurements.unshift(m)
+          o.when = m.created
+          save(
+            keys.some((k) => o['zero' + k])
+              ? 'Данные с допущением сохранены'
+              : 'Измерение сохранено',
+          )
+        }
+      }}
+    >
+      <Save />
+    </button>
+  )
+}
 export function WaterCard() {
   const d = app.draft,
     o = d.raw
@@ -173,72 +266,29 @@ export function WaterCard() {
         </small>
       )}
       <WaterFields o={o} compact />
-      <div className="water-actions">
+      <div className="actions water-secondary">
         <button
-          className="primary"
+          className="text"
           onClick={() => {
-            if (measurementsOK(o, true)) {
-              const m = measurement(
-                o,
-                d.source,
-                uid(),
-                o.measuredAt ? new Date(o.measuredAt).toISOString() : now(),
+            if (
+              confirm(
+                'Принять ионы, GH и KH за ноль для источника «' +
+                  d.source +
+                  '»? Это допущение для расчёта заменит введённые значения и не станет измерением.',
               )
-              app.measurements.unshift(m)
-              o.when = m.created
-              save(
-                keys.some((k) => o['zero' + k])
-                  ? 'Данные с допущением сохранены'
-                  : 'Измерение сохранено',
-              )
+            ) {
+              for (const k of keys) {
+                o[k] = '0'
+                o['zero' + k] = '1'
+              }
+              delete o.when
+              update()
             }
           }}
         >
-          <Save />
-          {keys.some((k) => o['zero' + k]) ? 'Сохранить с допущением' : 'Сохранить измерение'}
+          <Droplets />
+          Принять состав за нулевой
         </button>
-        <div className="actions water-secondary">
-          <button
-            className="text"
-            onClick={() => {
-              if (
-                confirm(
-                  'Принять ионы, GH и KH за ноль для источника «' +
-                    d.source +
-                    '»? Это допущение для расчёта заменит введённые значения и не станет измерением.',
-                )
-              ) {
-                for (const k of keys) {
-                  o[k] = '0'
-                  o['zero' + k] = '1'
-                }
-                delete o.when
-                update()
-              }
-            }}
-          >
-            <Droplets />
-            Принять состав за нулевой
-          </button>
-          {(latest(d.source) || Object.values(o).some((v) => v && v !== 'мг/л' && v !== '°d')) && (
-            <>
-              {latest(d.source) && (
-                <button className="text" onClick={() => loadMeasure(d.source)}>
-                  <History /> Загрузить последнее
-                </button>
-              )}
-              <button
-                className="text"
-                onClick={() => {
-                  d.raw = blank()
-                  update()
-                }}
-              >
-                <Eraser /> Очистить поля
-              </button>
-            </>
-          )}
-        </div>
       </div>
       {keys.some((k) => o['zero' + k]) && (
         <small>Значения, принятые за ноль, не являются замерами.</small>

@@ -347,13 +347,6 @@ export function solve(
     warn.push('Совместное округление изменило дозу больше чем на полшага. Проверьте отклонения.')
   }
   const total = sum(ions.map((k) => plan.final[k] ?? plan.added[k]))
-  if (
-    (plan.final.Ca ?? plan.added.Ca) > 40 ||
-    (plan.final.KH ?? plan.added.KH) > 60 ||
-    (plan.final.SO4 ?? plan.added.SO4) > 100 ||
-    total > 250
-  )
-    warn.push('Высокая минерализация для дегустации. Возможна мутность зелёного чая.')
   if (!ratio) warn.push('Исходная вода полностью заменена осмосом')
   const status = above
     ? 'Цель недостижима только добавками'
