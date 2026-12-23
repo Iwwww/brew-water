@@ -1,5 +1,17 @@
 import { it, expect, describe } from 'vitest'
-import { salts, stock, water, solve, zero, num, gh, syringe, deg, bicarb, keys } from '../src/domain'
+import {
+  salts,
+  stock,
+  water,
+  solve,
+  zero,
+  num,
+  gh,
+  syringe,
+  deg,
+  bicarb,
+  keys,
+} from '../src/domain'
 import { initial, calculate, parseBackup, merge, fullProfile } from '../src/state'
 import { profiles } from '../src/profiles'
 const doses = salts.map((s, i) => ({
@@ -13,6 +25,12 @@ describe('Крепость', () => {
   it.each([12.31, 7.34, 8.39, 10])('масса %f г', (g) => {
     const i = [12.31, 7.34, 8.39, 10].indexOf(g)
     expect(Math.abs(doses[i].g - g)).toBeLessThan(0.011)
+  })
+  it('мг/мл равны г/л и дают массу для бутылки', () => {
+    const b = stock(0, 2, 250, 12, null, 'г/л')
+    expect(b.gl).toBe(12)
+    expect(b.g).toBe(3)
+    expect(stock(0, 2, 250, 3, null, 'Существующий, г').gl).toBe(12)
   })
   it('гидраты и ионы', () => {
     expect(stock(0, 2, 1000, 24, null, 'г').c.Mg).toBeCloseTo(2.37, 2)
@@ -67,7 +85,16 @@ describe('Дозирование', () => {
     const r = solve(0.5, base, { Mg: 4.86, Ca: 8.01, KH: 20 }, basic)
     expect(r.src).toBe(497)
     expect(r.actual).toEqual([1, 1, 1])
-    const ref = { GH: 40, KH: 20, Mg: 4.86, Ca: 8.01, Na: 9.19, HCO3: 24.38, SO4: 19.19, Cl: 14.17 }
+    const ref = {
+      GH: 40,
+      KH: 20,
+      Mg: 4.86,
+      Ca: 8.01,
+      Na: 9.19,
+      HCO3: 24.38,
+      SO4: 19.19,
+      Cl: 14.17,
+    }
     for (const [k, v] of Object.entries(ref)) expect(Math.abs(r.final[k]! - v)).toBeLessThan(0.03)
     expect(r.total).toBeCloseTo(79.8, 1)
     expect(r.ideal.final.Mg).toBeCloseTo(4.86, 8)
@@ -101,7 +128,9 @@ describe('Дозирование', () => {
     expect(a.actual[2]).toBe(0)
     const r = solve(1, base, { KH: 20, K: 0, Na: 0 }, doses)
     expect(r.status).toBe('Приближённо')
-    const t = solve(1, base, { KH: 20, K: doses[3].c.K, Na: doses[2].c.Na }, doses, { advanced: true })
+    const t = solve(1, base, { KH: 20, K: doses[3].c.K, Na: doses[2].c.Na }, doses, {
+      advanced: true,
+    })
     expect(t.actual.slice(2, 4)).toEqual([1, 1])
   })
   it('деления', () => {
@@ -177,4 +206,17 @@ it('объединение сохраняет конфликтующие зап�
   expect(c.measurements).toHaveLength(2)
   expect(c.measurements[1].id).not.toBe('m')
   expect(a.measurements).toHaveLength(1)
+})
+
+it('объединение не дублирует записи из только что выгруженной копии', () => {
+  const state = initial()
+  state.measurements.push({
+    raw: { KH: '0' },
+    canonical: { KH: 0 },
+    basis: { KH: 'Принято за 0' },
+    id: 'm',
+    source: 'Осмос',
+    created: '2026-01-01T10:00:00.000Z',
+  })
+  expect(merge(state, parseBackup(JSON.stringify(state)))).toEqual(state)
 })

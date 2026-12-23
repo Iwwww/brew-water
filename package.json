@@ -1,7 +1,7 @@
 {
-  "name": "tea-water-lab",
+  "name": "brew-water",
   "version": "1.0.0",
-  "description": "Лаборатория чайной воды для GitHub Pages",
+  "description": "Настройка воды для напитков на GitHub Pages",
   "scripts": {
     "test": "vitest run",
     "dev": "vite",

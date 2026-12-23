@@ -1,4 +1,4 @@
-import { Droplets, Plus, Save } from 'lucide-react'
+import { Droplets, Eraser, History, Plus, Save } from 'lucide-react'
 import { app, save, update, say, fmt, local, Field, Pick, Select, Tick } from './ui'
 import { water, keys, maxMetric, symbols, deg, type Raw } from './domain'
 import { now, uid, type Measurement } from './state'
@@ -63,10 +63,14 @@ export function measurement(
   const { v, basis } = water(raw)
   return { raw: { ...raw }, id, created, source, canonical: v, basis }
 }
-export function measurementsOK(raw: Raw) {
+export function measurementsOK(raw: Raw, required = false) {
   const w = water(raw)
   if (w.errors.length) {
     say(w.errors.join(' • '))
+    return false
+  }
+  if (required && !Object.values(w.v).some((value) => value != null)) {
+    say('Введите хотя бы один показатель, чтобы сохранить замер')
     return false
   }
   return true
@@ -112,7 +116,9 @@ export function WaterFields({ o, compact = false }: { o: Raw; compact?: boolean 
               }}
             />
           ))}
-          {['GH', 'Mg', 'Ca', 'Na', 'K', 'Cl', 'SO4', 'HCO3', 'EC', '°C', 'Коэффициент TDS'].map(field)}
+          {['GH', 'Mg', 'Ca', 'Na', 'K', 'Cl', 'SO4', 'HCO3', 'EC', '°C', 'Коэффициент TDS'].map(
+            field,
+          )}
           <Field obj={o} k="tolerance" label="Допуск GH, мг/л" placeholder="1" />
           <Pick
             obj={o}
@@ -135,8 +141,8 @@ export function WaterFields({ o, compact = false }: { o: Raw; compact?: boolean 
         </Tick>
         <Field obj={o} k="comment" label="Комментарий" multi />
         <small>
-          Пустые поля означают неизвестные значения. Обратный расчёт GH предполагает преобладание Mg и
-          Ca.
+          Пустые поля означают неизвестные значения. Обратный расчёт GH предполагает преобладание Mg
+          и Ca.
         </small>
       </details>
       {keys
@@ -160,29 +166,18 @@ export function WaterCard() {
   return (
     <article>
       <Source source={d.source} set={(x) => loadMeasure(x)} />
-      {o.when && <small>Замер от {local(o.when)}</small>}
+      {o.when && (
+        <small>
+          {keys.some((k) => o['zero' + k]) ? 'Данные с допущением от ' : 'Замер от '}
+          {local(o.when)}
+        </small>
+      )}
       <WaterFields o={o} compact />
-      <div className="actions">
+      <div className="water-actions">
         <button
-          className="text"
+          className="primary"
           onClick={() => {
-            if (confirm('Принять ионы, GH и KH за ноль? Это предположение заменит их значения.')) {
-              for (const k of keys) {
-                o[k] = '0'
-                o['zero' + k] = '1'
-              }
-              delete o.when
-              update()
-            }
-          }}
-        >
-          <Droplets />
-          Нулевой осмос
-        </button>
-        <button
-          className="text"
-          onClick={() => {
-            if (measurementsOK(o)) {
+            if (measurementsOK(o, true)) {
               const m = measurement(
                 o,
                 d.source,
@@ -191,31 +186,62 @@ export function WaterCard() {
               )
               app.measurements.unshift(m)
               o.when = m.created
-              save('Измерение сохранено')
+              save(
+                keys.some((k) => o['zero' + k])
+                  ? 'Данные с допущением сохранены'
+                  : 'Измерение сохранено',
+              )
             }
           }}
         >
           <Save />
-          Сохранить измерение
+          {keys.some((k) => o['zero' + k]) ? 'Сохранить с допущением' : 'Сохранить измерение'}
         </button>
-      </div>
-      {(latest(d.source) || Object.values(o).some((v) => v && v !== 'мг/л' && v !== '°d')) && (
-        <div className="actions">
-          {latest(d.source) && (
-            <button onClick={() => loadMeasure(d.source)}>Загрузить последнее</button>
-          )}
+        <div className="actions water-secondary">
           <button
+            className="text"
             onClick={() => {
-              d.raw = blank()
-              update()
+              if (
+                confirm(
+                  'Принять ионы, GH и KH за ноль для источника «' +
+                    d.source +
+                    '»? Это допущение для расчёта заменит введённые значения и не станет измерением.',
+                )
+              ) {
+                for (const k of keys) {
+                  o[k] = '0'
+                  o['zero' + k] = '1'
+                }
+                delete o.when
+                update()
+              }
             }}
           >
-            Очистить поля
+            <Droplets />
+            Принять состав за нулевой
           </button>
+          {(latest(d.source) || Object.values(o).some((v) => v && v !== 'мг/л' && v !== '°d')) && (
+            <>
+              {latest(d.source) && (
+                <button className="text" onClick={() => loadMeasure(d.source)}>
+                  <History /> Загрузить последнее
+                </button>
+              )}
+              <button
+                className="text"
+                onClick={() => {
+                  d.raw = blank()
+                  update()
+                }}
+              >
+                <Eraser /> Очистить поля
+              </button>
+            </>
+          )}
         </div>
-      )}
+      </div>
       {keys.some((k) => o['zero' + k]) && (
-        <small>Осмос • отмеченные нули приняты по предположению.</small>
+        <small>Значения, принятые за ноль, не являются замерами.</small>
       )}
     </article>
   )

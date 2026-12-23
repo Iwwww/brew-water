@@ -7,7 +7,7 @@ type Row = Record<string, string | number | null>
 export function download(data: BlobPart, name: string, type: string) {
   const link = document.createElement('a')
   link.href = URL.createObjectURL(new Blob([data], { type }))
-  link.download = 'Tea-Water-' + new Date().toISOString().slice(0, 10) + '-' + name
+  link.download = 'Brew-Water-' + new Date().toISOString().slice(0, 10) + '-' + name
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 30000)
 }

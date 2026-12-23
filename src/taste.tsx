@@ -8,21 +8,26 @@ export const axes = ['Аромат', 'Сладость', 'Тело', 'Терпк
 import { Particles, effect } from './particles'
 const series = ['#228268', '#c47721', '#8262bf', '#bc516d', '#3886ba', '#897333']
 const hue = (j: number) => series[j % series.length]
-export function Rating({ o, k }: { o: Raw; k: string }) {
+export function Rating({ o, k, label = k }: { o: Raw; k: string; label?: string }) {
   const level = Number(o[k]) || 0
   const [, ink, light] = effect(k)
   return (
     <div
       className="rating"
       data-level={level}
-      style={{ '--score': level === 5 ? '#b91952' : ink, '--light': light } as CSSProperties}
+      style={
+        {
+          '--score': level === 5 ? '#b91952' : ink,
+          '--light': light,
+        } as CSSProperties
+      }
     >
-      <b>{k}</b>
-      <div className="scale" role="group" aria-label={k}>
+      <b>{label}</b>
+      <div className="scale" role="group" aria-label={label}>
         {[1, 2, 3, 4, 5].map((x) => (
           <button
             key={x}
-            aria-label={k + ' ' + x}
+            aria-label={label + ' ' + x}
             aria-pressed={x === level}
             className={x <= level ? 'rated' : ''}
             onClick={() => {
@@ -66,9 +71,12 @@ export function Radar({
       className={mini ? 'miniRadar' : 'radar'}
       viewBox={mini ? '97 22 186 186' : single ? '0 0 380 230' : '0 -16 380 262'}
       role="img"
-      aria-label={data
-        .map((d) => axes.map((k) => k + ' ' + (score(d, k) ?? 'нет оценки')).join(', '))
-        .join('. ')}
+      aria-label={
+        data
+          .filter((_, j) => !hidden.includes(j))
+          .map((d) => axes.map((k) => k + ' ' + (score(d, k) ?? 'нет оценки')).join(', '))
+          .join('. ') || 'Нет видимых оценок'
+      }
       onMouseLeave={() => setAxis(-1)}
     >
       {[5, 4, 3, 2, 1].map((n) => (
@@ -99,7 +107,13 @@ export function Radar({
           complete = values.every((v) => v != null)
         const pts = values.map((v, i) => (v ? point(i, v) : null))
         return (
-          <g key={j} stroke={hue(j)} fill={hue(j)} strokeWidth={mini ? 5 : 2.4} strokeLinejoin="round">
+          <g
+            key={j}
+            stroke={hue(j)}
+            fill={hue(j)}
+            strokeWidth={mini ? 5 : 2.4}
+            strokeLinejoin="round"
+          >
             {complete && (
               <polygon
                 points={pts.map((p) => p!.join(',')).join(' ')}
@@ -249,14 +263,14 @@ export function TasteTable({
         Таблица вкусов
       </summary>
       <small>
-        Наведите на «Вкус» или нажмите, чтобы открыть диаграмму. Для сравнения отметьте несколько строк.
+        Нажмите «Вкус», чтобы открыть диаграмму. Для сравнения отметьте несколько строк.
       </small>
       <table>
         <thead>
           <tr>
-            <th>Чай</th>
+            <th>Напиток</th>
             <th>Вода</th>
-            <th>Чай ★</th>
+            <th>Оценка ★</th>
             <th>Профиль</th>
           </tr>
         </thead>

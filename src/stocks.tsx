@@ -1,10 +1,12 @@
 import { useState } from 'react'
-import { Copy, Printer, Plus, ArrowRight } from 'lucide-react'
+import { Copy, Printer, Info, ChevronDown } from 'lucide-react'
 import { formula, salts, stock, num, invalid, validTool, symbols, type Raw } from './domain'
 import { now, uid, type Bottle } from './state'
 import {
   app,
   save,
+  update,
+  flush,
   open,
   go,
   say,
@@ -15,8 +17,6 @@ import {
   Field,
   Pick,
   Chips,
-  Submit,
-  useStore,
 } from './ui'
 export function BottleIcon({ i }: { i: number }) {
   const s = salts[i]
@@ -61,50 +61,23 @@ export function BottleIcon({ i }: { i: number }) {
     </svg>
   )
 }
-function Config({ i, compact = false }: { i: number; compact?: boolean }) {
-  const o = app.inventory[i],
-    s = salts[i]
+function Help({ children }: { children: React.ReactNode }) {
   return (
-    <div className="config">
-      <div className="row">
-        <BottleIcon i={i} />
-        <div className="grow">
-          <h3>{s.label}</h3>
-          {s.name}
-        </div>
-        {compact && (
-          <Tick value={o.on} set={(x) => (o.on = x ? '1' : '')}>
-            В наборе
-          </Tick>
-        )}
-      </div>
-      {o.on && (
-        <>
-          <div className="grid">
-            <Pick
-              obj={o}
-              k="h"
-              label="Форма и г/моль"
-              options={s.forms.map((m, h) => [String(h), formula(i, h) + ' · ' + fmt(m, 4)])}
-              change={() => (o.confirmed = '')}
-            />
-            <Field
-              obj={o}
-              k="purity"
-              label="Чистота, %"
-              min={0.001}
-              max={100}
-              placeholder="Принято 100%"
-            />
-          </div>
-          <small>Сверьте форму соли с упаковкой.</small>
-        </>
-      )}
-    </div>
+    <details
+      className="info-help"
+      onMouseEnter={(e) => {
+        if (matchMedia('(hover: hover)').matches) e.currentTarget.open = true
+      }}
+      onMouseLeave={(e) => {
+        if (matchMedia('(hover: hover)').matches) e.currentTarget.open = false
+      }}
+    >
+      <summary aria-label="Информация">
+        <Info />
+      </summary>
+      <div>{children}</div>
+    </details>
   )
-}
-export function Inventory() {
-  return app.inventory.map((_, i) => <Config key={i} i={i} compact />)
 }
 export function Tools() {
   const s = app.settings
@@ -112,23 +85,27 @@ export function Tools() {
     <>
       <div className="grid">
         {[
-          ['ml', 'Бутылка, мл'],
-          ['nominal', 'Номинал CaCO₃, мг/л'],
-          ['cap', 'Шприц, мл'],
-          ['step', 'Деление, мл'],
+          ['cap', 'Вместимость шприца, мл'],
+          ['step', 'Цена деления, мл'],
           ['scale', 'Шаг весов, г'],
-          ['volume', 'Объём воды, л'],
+          ['volume', 'Итоговый объём по умолчанию, л'],
         ].map(([k, label]) => (
-          <Field key={k} obj={s} k={k} label={label} min={0.001} max={k === 'volume' ? 100 : 10000} />
+          <Field
+            key={k}
+            obj={s}
+            k={k}
+            label={label}
+            min={0.001}
+            max={k === 'volume' ? 100 : k === 'scale' ? 10000 : 1000}
+          />
         ))}
       </div>
       <Chips obj={s} k="step" options={[0.05, 0.1, 0.2]} unit=" мл" />
-      <small>
-        Номинал задаёт вклад 1 мл концентрата в 1 л воды. Для гипса и NaCl используются отдельные
-        настройки.
-      </small>
       {!validTool(num(s.cap) ?? 0, num(s.step) ?? 0) && (
-        <p className="bad">Вместимость должна быть кратна шагу.</p>
+        <p className="bad">
+          Укажите положительную вместимость и цену деления. Вместимость должна делиться на цену
+          деления без остатка.
+        </p>
       )}
     </>
   )
@@ -136,7 +113,7 @@ export function Tools() {
 function make(i: number, o: Raw, status: Bottle['status']): Bottle {
   if (invalid(o.purity, 100, 0.001) || !num(o.ml) || !num(o.value) || num(o.temp) == null)
     throw Error('Проверьте объём, чистоту, массу и температуру')
-  const existing = o.mode === 'Существующий, г' && !!o.checked
+  const existing = o.mode !== 'Номинал' && !!o.checked
   const b = stock(i, +o.h, num(o.ml)!, num(o.value)!, num(o.purity), o.mode, num(o.temp)!, existing)
   return {
     ...b,
@@ -162,103 +139,86 @@ function storeSolutions(list: Bottle[]) {
   }
   app.draft.disabled = app.draft.disabled.filter((i) => !ids.includes(i))
   app.done = true
-  app.settings.demo = ''
-  save('Концентраты в библиотеке. Дозы пересчитаны.')
+  save('Раствор сохранён и используется в калькуляторе')
 }
 function solution(i: number, o: Raw) {
   if (!validTool(num(o.cap || app.settings.cap) ?? 0, num(o.step || app.settings.step) ?? 0))
     throw Error('Проверьте параметры шприца')
   return make(i, o, 'Готов')
 }
-function defaults(plan: boolean) {
-  const s = app.settings
-  if (
-    !app.inventory.some((v) => v.on) ||
-    !validTool(num(s.cap) ?? 0, num(s.step) ?? 0) ||
-    !num(s.volume, 100, 0.001) ||
-    !num(s.scale) ||
-    !num(s.ml) ||
-    !num(s.nominal)
-  )
-    return say('Выберите соли и проверьте параметры приборов')
-  const items = structuredClone(app.inventory)
-  const plans: Bottle[] = []
-  try {
-    items.forEach((v, i) => {
-      if (!v.on) return
-      v.ml = s.ml
-      v.mode = i === 6 ? 'г/л' : 'Номинал'
-      v.value = i === 5 ? '0,5' : i === 6 ? '10' : s.nominal
-      const b = solution(i, v)
-      if (plan) plans.push(b)
-    })
-  } catch (e) {
-    return say(String(e))
+function saltForm(i: number, h: number) {
+  const hydrate = salts[i].hydrates[h]
+  if (salts[i].forms.length === 1) return formula(i, h)
+  const names: Record<number, string> = {
+    0: 'безводная форма',
+    1: 'моногидрат',
+    2: 'дигидрат',
+    6: 'гексагидрат',
+    7: 'гептагидрат',
   }
-  app.inventory = items
-
-  app.done = true
-  s.demo = ''
-  app.draft.volume = s.volume
-  if (plan) storeSolutions(plans)
-  else save('Настройки сохранены')
-  go('concentrates')
+  return formula(i, h) + ' — ' + names[hydrate]
 }
-export function Wizard() {
-  useStore()
-  const [step, set] = useState(1)
+export function Wizard({ complete }: { complete?: () => void }) {
+  const [inventory, setInventory] = useState(() => app.inventory.map((item) => ({ ...item })))
+  function edit(i: number, change: Raw) {
+    setInventory(inventory.map((item, index) => (index === i ? { ...item, ...change } : item)))
+  }
   return (
     <>
-      <p className="muted">
-        Шаг {step} из 3 · Данные остаются в этом браузере. Для переноса сохраните JSON.
-      </p>
-      {step === 1 ? (
-        <>
-          <h3>Какие пищевые соли есть у вас?</h3>
-          {salts.map((s, i) => (
-            <Tick key={i} value={app.inventory[i].on} set={(v) => (app.inventory[i].on = v ? '1' : '')}>
-              <b style={{ color: s.color }}>{s.label}</b> {s.name}
-            </Tick>
-          ))}
-        </>
-      ) : step === 2 ? (
-        <>
-          <h3>Сверьте форму каждой соли</h3>
-          {app.inventory.map((o, i) => o.on && <Config i={i} key={i} />)}
-        </>
-      ) : (
-        <>
-          <Tools />
-          <p>
-            Сохранённые концентраты сразу используются в калькуляторе. В библиотеке можно изменить массу
-            и объём.
-          </p>
-        </>
-      )}
+      <h3>1 из 2 · Какие соли у вас есть?</h3>
+      <small>Выберите пищевые соли и сверьте их форму с упаковкой.</small>
+      {salts.map((s, i) => (
+        <div className="wizard-salt" key={i}>
+          <label className="tick">
+            <input
+              type="checkbox"
+              checked={!!inventory[i].on}
+              onChange={(e) => edit(i, { on: e.target.checked ? '1' : '' })}
+            />
+            {s.name}
+          </label>
+          {!!inventory[i].on &&
+            (s.forms.length > 1 ? (
+              <span className="select">
+                <select
+                  aria-label={'Форма соли: ' + s.name}
+                  value={inventory[i].h}
+                  onChange={(e) => edit(i, { h: e.target.value, confirmed: '', checked: '' })}
+                >
+                  {s.forms.map((_, h) => (
+                    <option key={h} value={h}>
+                      {saltForm(i, h)}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown size={16} />
+              </span>
+            ) : (
+              <span className="muted">{formula(i, 0)}</span>
+            ))}
+        </div>
+      ))}
       <footer>
-        {step > 1 && <button onClick={() => set(step - 1)}>Назад</button>}
-        {step < 3 ? (
-          <button
-            className="primary"
-            onClick={() =>
-              app.inventory.some((v) => v.on) ? set(step + 1) : say('Выберите хотя бы одну соль')
-            }
-          >
-            Далее <ArrowRight />
-          </button>
-        ) : (
-          <>
-            <button onClick={() => defaults(false)}>Ввести готовые растворы</button>
-            <button className="primary" onClick={() => defaults(true)}>
-              Сохранить набор
-            </button>
-          </>
-        )}
+        <button
+          className="primary"
+          onClick={() => {
+            if (!inventory.some((v) => v.on)) return say('Выберите хотя бы одну соль')
+            app.inventory = inventory
+            app.done = true
+            complete?.()
+            update()
+            flush()
+            go('settings/solutions/prepare')
+          }}
+        >
+          К настройке растворов
+        </button>
       </footer>
     </>
   )
 }
-export const wizard = () => open('Настройка лаборатории', <Wizard />)
+export const wizard = (complete?: () => void) =>
+  open('Настройка растворов', <Wizard complete={complete} />)
 function description(b: Bottle) {
   return (
     formula(b.i, b.h) +
@@ -269,7 +229,9 @@ function description(b: Bottle) {
     ' мл • ' +
     fmt(b.gl, 4) +
     ' г/л • ' +
-    (b.strength ? fmt(b.strength, 4) + ' CaCO₃ мг/л на 1 мл в 1 л' : 'Na ' + fmt(b.c.Na) + ' мг/мл') +
+    (b.strength
+      ? fmt(b.strength, 4) + ' CaCO₃ мг/л на 1 мл в 1 л'
+      : 'Na ' + fmt(b.c.Na) + ' мг/мл') +
     ' • чистота ' +
     (b.purity ?? 'принято 100') +
     '% • ' +
@@ -302,207 +264,279 @@ function label(b: Bottle) {
   window.print()
   node.remove()
 }
-function Editor({ i }: { i: number }) {
+function displayAmount(n: number) {
+  const digits = Math.min(20, Math.max(4, 5 - Math.floor(Math.log10(n))))
+  return fmt(n, digits)
+}
+function Editor({
+  i,
+  expanded,
+  setOpen,
+}: {
+  i: number
+  expanded: boolean
+  setOpen: (i: number | null) => void
+}) {
   const o = app.inventory[i],
-    s = salts[i],
-    cfg = app.settings
-  let b: Bottle | undefined,
-    error = ''
-  try {
-    b = make(i, o, 'План')
-  } catch (e) {
-    error = (e as Error).message
-  }
-  const scale = num(cfg.scale),
-    g = b && scale ? Math.round(b.g / scale) * scale : 0
+    s = salts[i]
   const saved =
     app.stocks.find((x) => x.id === app.draft.choices[i] && x.status === 'Готов') ??
     app.stocks.find((x) => x.i === i && x.status === 'Готов')
-  function commit() {
+  let b: Bottle | undefined,
+    error = ''
+  if (expanded && o.on) {
     try {
-      storeSolutions([solution(i, o)])
+      b = make(i, o, 'План')
     } catch (e) {
-      say(String(e))
+      error = (e as Error).message
     }
   }
+  const volume = num(o.ml, 10000, 0.01)
+  const value = num(o.value, 10000, 0.000000000001)
+  const mass =
+    o.mode === 'Номинал'
+      ? b?.g
+      : o.mode === 'г/л'
+        ? value != null && volume
+          ? (value * volume) / 1000
+          : null
+        : value
+  const strength =
+    o.mode === 'Номинал'
+      ? b?.gl
+      : o.mode === 'г/л'
+        ? value
+        : value != null && volume
+          ? (value * 1000) / volume
+          : null
+  const fields: Raw = {
+    mass:
+      o.mode !== 'г/л' && o.mode !== 'Номинал' ? o.value : mass == null ? '' : displayAmount(mass),
+    strength: o.mode === 'г/л' ? o.value : strength == null ? '' : displayAmount(strength),
+  }
+  const scale = num(app.settings.scale)
+  const roundedMass = b && scale ? Math.round(b.g / scale) * scale : null
+  const example = o.mode === 'Номинал' && !saved
   return (
-    <article>
-      <div className="row">
-        <BottleIcon i={i} />
-        <div className="grow">
-          <h3>{s.name}</h3>
-          {formula(i, +o.h)}
-        </div>
-        {saved && <span className="tag">В наборе</span>}
+    <article className="salt-editor">
+      <div className="salt-heading">
+        <button
+          className="salt-trigger"
+          aria-expanded={expanded}
+          aria-controls={'salt-' + i}
+          aria-label={'Настроить ' + s.name}
+          aria-describedby={'salt-status-' + i}
+          onClick={() => setOpen(expanded ? null : i)}
+        >
+          <BottleIcon i={i} />
+          <span className="salt-name">
+            <b>{s.name}</b>
+            <small id={'salt-status-' + i}>
+              {!o.on
+                ? 'Не в наборе'
+                : saved
+                  ? formula(i, saved.h) + ' · ' + fmt(saved.gl, 3) + ' мг/мл'
+                  : 'Раствор не сохранён'}
+            </small>
+          </span>
+          <ChevronDown className="salt-chevron" />
+        </button>
+        <Tick
+          value={o.on}
+          set={(v) => {
+            o.on = v ? '1' : ''
+            setOpen(v ? i : null)
+          }}
+        >
+          В наборе<span className="sr-only"> {s.name}</span>
+        </Tick>
       </div>
-      {b && (
-        <div className="soft">
-          <h3>
-            {fmt(b.g, b.g < 0.1 ? 5 : 2)} г · {fmt(b.ml)} мл
-          </h3>
-          <p>
-            Растворите {fmt(b.g, b.g < 0.1 ? 5 : 2)} г {formula(i, b.h)} в части прохладной воды.
-            Долейте воду до {fmt(b.ml)} мл.{i === 1 && ' При растворении выделяется тепло.'}
-          </p>
-          <small>
-            {g > 0
-              ? 'На весах с шагом ' + cfg.scale + ' г — ' + fmt(g, 6) + ' г.'
-              : 'Нужны более точные весы.'}{' '}
-            {o.purity ? 'Чистота ' + o.purity + '%' : 'Принята чистота 100%'}.
-          </small>
-        </div>
-      )}
-      {saved && (
-        <p className="muted">
-          В калькуляторе · {formula(i, saved.h)} · {fmt(saved.g, 5)} г на {fmt(saved.ml)} мл
-        </p>
-      )}
-      <details>
-        <summary>Форма, объём и крепость</summary>
-        <Config i={i} />
-        <Chips obj={o} k="ml" options={[50, 100, 250, 500, 1000]} />
-        <div className="grid">
-          <Field obj={o} k="ml" label="Итоговый объём, мл" min={0.01} max={10000} />
-          <Field obj={o} k="temp" label="Температура, °C" max={100} />
-          <Pick
-            obj={o}
-            k="mode"
-            label="Способ расчёта"
-            options={[...(i !== 6 ? ['Номинал'] : []), 'г на бутылку', 'г/л', 'Существующий, г']}
-          />
-          <Field
-            obj={o}
-            k="value"
-            min={0.000001}
-            label={o.mode === 'Номинал' ? 'CaCO₃, мг/л на 1 мл в 1 л' : o.mode}
-          />
-        </div>
-        {o.mode === 'Номинал' && (
-          <Chips obj={o} k="value" options={i === 5 ? [0.2, 0.5] : [5, 10, 20]} />
-        )}
-        {o.mode === 'Существующий, г' && (num(o.temp)! < 18 || num(o.temp)! > 25) && (
-          <Tick value={o.checked} set={(v) => (o.checked = v ? '1' : '')}>
-            Подтверждаю полное растворение
-          </Tick>
-        )}
-        <details>
-          <summary>Дата, шприц и заметка</summary>
-          <div className="grid">
-            <Field type="datetime-local" obj={o} k="date" label="Дата (по умолчанию сейчас)" />
-            <Pick obj={o} k="solvent" label="Растворитель" options={['Осмос', 'Питьевая вода']} />
-            <Field obj={o} k="cap" label="Шприц, мл" placeholder={cfg.cap} />
-            <Field obj={o} k="step" label="Шаг, мл" placeholder={cfg.step} />
-          </div>
-          <Field obj={o} k="note" label="Заметка" multi />
-        </details>
-      </details>
-      {b ? (
-        <details>
-          <summary>Ионный состав и точность</summary>
-          <h3>
-            {fmt(b.g, 2, 2)} г на {fmt(b.ml)} мл
-          </h3>
-          <p>
-            Чистая соль {fmt((b.g * (b.purity ?? 100)) / 100, 4)} г · {fmt(b.gl)} г/л
-          </p>
-          <p>
-            {symbols[s.a]} {fmt(b.c[s.a], 4)} · {symbols[s.b]} {fmt(b.c[s.b], 4)} мг/мл
-          </p>
-          {b.strength > 0 && (
-            <p>
-              1 мл → {b.c.GH ? 'GH' : 'KH'} {fmt(b.strength * 2)} в 0,5 л / {fmt(b.strength)} в 1 л. Шаг
-              в 0,5 л даёт {fmt(2 * b.strength * (num(o.step || cfg.step) ?? 0), 3)} мг/л CaCO₃.
-            </p>
-          )}
-          <small>
-            На весах {fmt(g, 6)} г → {fmt(((b.strength || b.c.Na) * g) / b.g, 4)}{' '}
-            {b.strength ? 'мг/л CaCO₃' : 'мг Na/мл'}. Предел {b.limit} г/л.{' '}
-            {!b.verified && 'Растворимость не проверена.'}
-          </small>
-        </details>
-      ) : (
-        <p className="bad">{error}</p>
-      )}
-      {b && (
-        <footer>
-          <button className="primary" onClick={commit}>
-            {saved ? 'Обновить' : 'В библиотеку'}
-          </button>
-          <button aria-label="Копировать рецепт" onClick={() => copy(description(b!))}>
-            <Copy />
-          </button>
-          <button aria-label="Печать этикетки" onClick={() => label(b!)}>
-            <Printer />
-          </button>
-        </footer>
-      )}
+      <div id={'salt-' + i} className="salt-details" hidden={!expanded}>
+        {expanded &&
+          (!o.on ? (
+            <p className="muted">Отметьте «В наборе», чтобы настроить раствор.</p>
+          ) : (
+            <>
+              <div className="salt-details-heading">
+                <b>Настройка раствора</b>
+                <Help>
+                  Сверьте форму соли с упаковкой. Используйте пищевые соли и чистые ёмкости. Не
+                  пейте концентрат и не смешивайте концентраты между собой. Храните закрытым; при
+                  запахе, осадке или помутнении не используйте. Используйте питьевой осмос,
+                  отдельные бутылки и шприцы. Растворите соль в части прохладной воды, затем
+                  доведите до объёма. Для гипса дождитесь полного растворения. CaCl₂ нагревается при
+                  растворении. Рабочие пределы рассчитаны для 18–25 °C.
+                </Help>
+              </div>
+              {saved && (
+                <p className="muted">
+                  В калькуляторе: {formula(i, saved.h)} · {fmt(saved.gl, 3)} мг/мл ·{' '}
+                  {fmt(saved.g, 3)} г на {fmt(saved.ml)} мл
+                </p>
+              )}
+              <small>Сверьте форму на упаковке. Используйте пищевую соль и питьевую воду.</small>
+              {example && (
+                <p className="muted">
+                  Предложенные значения. Сохраните после приготовления или введите данные готового
+                  раствора.
+                </p>
+              )}
+              <Pick
+                obj={o}
+                k="h"
+                label="Форма соли"
+                options={s.forms.map((_, h) => [String(h), saltForm(i, h)])}
+                change={() => {
+                  o.confirmed = ''
+                  o.checked = ''
+                }}
+              />
+              <div className="grid">
+                <Field
+                  obj={o}
+                  k="ml"
+                  label="Конечный объём раствора, мл"
+                  min={0.01}
+                  max={10000}
+                  change={() => (o.checked = '')}
+                />
+                <Field
+                  obj={fields}
+                  k="mass"
+                  label="Масса соли, г"
+                  min={0.000001}
+                  change={(v) => {
+                    o.mode = 'Существующий, г'
+                    o.value = v
+                    o.checked = ''
+                  }}
+                />
+                <Field
+                  obj={fields}
+                  k="strength"
+                  label="Крепость, мг соли/мл"
+                  min={0.000001}
+                  change={(v) => {
+                    o.mode = 'г/л'
+                    o.value = v
+                    o.checked = ''
+                  }}
+                />
+              </div>
+              {b && roundedMass != null && Math.abs(roundedMass - b.g) > 1e-10 && (
+                <small>
+                  {roundedMass === 0
+                    ? 'Эта масса меньше разрешения весов. Для приготовления нужны более точные весы или больший объём раствора.'
+                    : 'Масса не кратна шагу весов. Если отвесили ' +
+                      fmt(roundedMass, 6) +
+                      ' г, введите эту массу — крепость пересчитается.'}
+                </small>
+              )}
+              {error && o.value && (
+                <p className="bad" role="alert">
+                  {error}
+                </p>
+              )}
+              <details>
+                <summary>Дополнительные параметры</summary>
+                <Field
+                  obj={o}
+                  k="purity"
+                  label="Чистота, %"
+                  min={0.001}
+                  max={100}
+                  placeholder="Принято 100%"
+                  change={() => (o.checked = '')}
+                />
+                <Field
+                  obj={o}
+                  k="temp"
+                  label="Температура, °C"
+                  max={100}
+                  change={() => (o.checked = '')}
+                />
+                {(num(o.temp)! < 18 || num(o.temp)! > 25) && (
+                  <Tick value={o.checked} set={(v) => (o.checked = v ? '1' : '')}>
+                    Подтверждаю полное растворение существующего раствора
+                  </Tick>
+                )}
+                <Pick
+                  obj={o}
+                  k="solvent"
+                  label="Растворитель"
+                  options={['Осмос', 'Питьевая вода']}
+                />
+                <Field obj={o} k="cap" label="Шприц, мл" placeholder={app.settings.cap} />
+                <Field obj={o} k="step" label="Шаг, мл" placeholder={app.settings.step} />
+                <Field obj={o} k="date" type="datetime-local" label="Дата" />
+                <Field obj={o} k="note" label="Заметка" multi />
+              </details>
+              <footer>
+                <button
+                  className="primary"
+                  onClick={() => {
+                    try {
+                      const ready = solution(i, o)
+                      if (
+                        o.mode === 'Номинал' &&
+                        !confirm(
+                          'Раствор приготовлен с указанной массой соли и объёмом? После сохранения он будет использоваться в дозировке.',
+                        )
+                      )
+                        return
+                      storeSolutions([ready])
+                    } catch (e) {
+                      say((e as Error).message)
+                    }
+                  }}
+                >
+                  Сохранить готовый раствор
+                </button>
+                {b && (
+                  <>
+                    <button aria-label="Копировать рецепт" onClick={() => copy(description(b!))}>
+                      <Copy />
+                    </button>
+                    <button aria-label="Печать этикетки" onClick={() => label(b!)}>
+                      <Printer />
+                    </button>
+                  </>
+                )}
+              </footer>
+            </>
+          ))}
+      </div>
     </article>
   )
 }
-export function Stocks() {
-  return (
-    <>
-      <article className="intro">
-        <h2>Моя библиотека</h2>
-        <p>
-          Для каждой соли нужна отдельная бутылочка. Сверьте форму на упаковке и сохраните набор. Дозы
-          сразу появятся в калькуляторе.
-        </p>
-        <div className="actions">
-          <button
-            className="primary"
-            onClick={() => {
-              try {
-                const list = app.inventory.flatMap((o, i) => (o.on ? [solution(i, o)] : []))
-                if (!list.length) return say('Выберите соли')
-                storeSolutions(list)
-                go('calculator')
-              } catch (e) {
-                say(String(e))
-              }
-            }}
-          >
-            Сохранить набор и рассчитать
-          </button>
-          <button onClick={() => open('Мои соли', <InventoryDialog />)}>
-            <Plus />
-            Выбрать соли
-          </button>
-          <button onClick={() => go('calculator')}>К дозировкам →</button>
-        </div>
-      </article>
-      <article>
-        <details>
-          <summary>Приготовление и пределы растворимости</summary>
-          <p>
-            Используйте только пищевые соли, чистые пищевые ёмкости и питьевой осмос. На каждую соль
-            возьмите отдельную бутылку и шприц. Растворите при комнатной температуре, затем доведите до
-            объёма. CaCl₂ выделяет тепло. Для гипса используйте слабый раствор, дождитесь полного
-            растворения.
-          </p>
-          <p>
-            Не смешивайте концентраты, не пейте их и не добавляйте в горячий термос. Храните закрытыми в
-            прохладе, укажите дату. Срок не гарантирован. При запахе, осадке или помутнении не
-            используйте. Попробуйте объём 100–250 мл.
-          </p>
-          <a href="https://en.wikipedia.org/wiki/Solubility_table" target="_blank" rel="noreferrer">
-            Таблица растворимости
-          </a>{' '}
-          · сверено 19.12.2026. Рабочие пределы снижены для 18–25 °C.
-        </details>
-      </article>
-      <section className="cards">
-        {app.inventory.map((v, i) => v.on && <Editor key={i} i={i} />)}
-      </section>
-    </>
+export function Stocks({ preparing = false }: { preparing?: boolean }) {
+  const [selected, setSelected] = useState<number | null>(() =>
+    preparing ? app.inventory.findIndex((item) => item.on) : null,
   )
-}
-function InventoryDialog() {
-  useStore()
   return (
     <>
-      <Inventory />
-      <Submit click={() => save()}>Готово</Submit>
+      {preparing && (
+        <p>
+          <b>2 из 2 · Настройте готовые растворы</b>
+        </p>
+      )}
+      <p className="muted">
+        Готовых растворов:{' '}
+        {
+          app.inventory.filter(
+            (item, i) => item.on && app.stocks.some((b) => b.i === i && b.status === 'Готов'),
+          ).length
+        }{' '}
+        из {app.inventory.filter((item) => item.on).length} выбранных.
+      </p>
+      <div className="salt-list">
+        {app.inventory.map((_, i) => (
+          <Editor key={i} i={i} expanded={selected === i} setOpen={setSelected} />
+        ))}
+      </div>
+      <button className="settings-calculate" onClick={() => go('calculator')}>
+        К калькулятору
+      </button>
     </>
   )
 }

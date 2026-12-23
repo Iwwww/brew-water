@@ -43,7 +43,11 @@ export function apply(p: Recipe | Profile, full = false) {
   )
   if (
     missing.length &&
-    !confirm('Нет исходных данных для ' + missing.join(', ') + '. Применить эти цели как добавки?')
+    !confirm(
+      'Нет замеров для: ' +
+        missing.map((k) => symbols[k]).join(', ') +
+        '. Рассчитать добавки к исходной воде? Итоговая концентрация для этих показателей неизвестна.',
+    )
   )
     return
   d.profile = p.name + (full ? ' • полная формула' : '')
@@ -59,19 +63,25 @@ export function apply(p: Recipe | Profile, full = false) {
 }
 function Editor({ p, edit }: { p: Recipe; edit: boolean }) {
   useStore()
+  const ghOnly =
+    num(editorTargets.GH) != null && num(editorTargets.Mg) == null && num(editorTargets.Ca) == null
   return (
     <>
       <Field obj={p as unknown as Raw} k="name" label="Название" text />
       <p className="soft">
         {Object.keys(editorTargets)
           .filter((k) => num(editorTargets[k]) != null)
-          .map((k) => (symbols[k] || k) + (p.add.includes(k) ? ' +' : ' ') + fmt(num(editorTargets[k])))
+          .map(
+            (k) =>
+              (symbols[k] || k) + (p.add.includes(k) ? ' +' : ' ') + fmt(num(editorTargets[k])),
+          )
           .join(' · ') || 'Введите цели ниже'}
       </p>
-      <Field obj={p as unknown as Raw} k="group" label="Виды чая и теги" text />
+      <Field obj={p as unknown as Raw} k="group" label="Напиток, вид чая или теги" text />
       <Field obj={p as unknown as Raw} k="aim" label="Комментарий" multi />
       <details open={Object.keys(p.targets).length === 0 ? true : undefined}>
         <summary>Цели и предпочтительные соли</summary>
+        <small>Без отметки «Добавка» число означает итоговую концентрацию.</small>
         <div className="grid">
           {[...keys.filter((k) => k !== 'HCO3'), 'TDS', 'pH'].map((k) => (
             <div key={k}>
@@ -93,6 +103,18 @@ function Editor({ p, edit }: { p: Recipe; edit: boolean }) {
             </div>
           ))}
         </div>
+        {ghOnly && (
+          <Pick
+            obj={p as unknown as Raw}
+            k="ghSource"
+            label="За счёт чего поднять общую жёсткость?"
+            options={[
+              ['', 'Выберите источник'],
+              ['Mg', 'Магний'],
+              ['Ca', 'Кальций'],
+            ]}
+          />
+        )}
         <Tick value={p.prefs.length} set={(x) => (p.prefs = x ? pref() : [])}>
           Запомнить предпочтительные соли
         </Tick>
@@ -105,13 +127,18 @@ function Editor({ p, edit }: { p: Recipe; edit: boolean }) {
             Object.keys(editorTargets).some((k) => invalid(editorTargets[k], limit(k)))
           )
             return say('Проверьте название и цели')
-          p.targets = Object.fromEntries(Object.entries(editorTargets).map(([k, v]) => [k, num(v)]))
-          if (!Object.values(p.targets).some((v) => v != null)) return say('Укажите хотя бы одну цель')
+          const targets = Object.fromEntries(
+            Object.entries(editorTargets).map(([k, v]) => [k, num(v)]),
+          )
+          if (!Object.values(targets).some((v) => v != null))
+            return say('Укажите хотя бы одну цель')
+          if (ghOnly && !p.ghSource) return say('Выберите магний или кальций для цели GH')
           if (
             app.recipes.some((x) => x.name === p.name && x.id !== p.id) &&
             !confirm('Уже есть рецепт с таким именем. Сохранить ещё один?')
           )
             return
+          p.targets = targets
           p.updated = now()
           if (edit) app.recipes = app.recipes.map((x) => (x.id === p.id ? p : x))
           else app.recipes.unshift(p)
@@ -182,12 +209,12 @@ export function fromCalc(c: Calculation, result = false) {
     c.draft.ghSource,
   )
 }
-export function Bars({ data }: { data: Values }) {
+export function Bars({ data, add = [] }: { data: Values; add?: string[] }) {
   return (
     <div className="bars">
       {basic.map((k, i) => (
         <div key={k}>
-          <b>{symbols[k]}</b>
+          <b>{symbols[k]}{add.includes(k) ? ' +' : ''}</b>
           <span>
             <i
               style={{
@@ -205,7 +232,8 @@ export function Bars({ data }: { data: Values }) {
 export function Recipes() {
   const [f] = useState<Raw>({}),
     all = [...profiles, ...app.recipes],
-    ids = available(app).map((b) => b.i)
+    bottles = available(app),
+    ids = bottles.map((b) => b.i)
   const list = all.filter((p) => {
     const t = p.targets,
       g = t.GH ?? (t.Mg != null && t.Ca != null ? gh(t.Mg, t.Ca) : null)
@@ -240,25 +268,25 @@ export function Recipes() {
             label="Вид чая"
             options={[['', 'Все виды'], ...new Set(all.map((x) => x.group).filter(Boolean))]}
           />
+        </div>
+        <details>
+          <summary>Фильтры и сортировка</summary>
           <Pick
             obj={f}
             k="origin"
             label="Происхождение"
             options={[['', 'Все рецепты'], ...new Set(all.map((x) => x.origin))]}
           />
-        </div>
-        <div className="actions">
-          <Tick value={f.fav} set={(v) => (f.fav = v ? '1' : '')}>
-            <Heart />
-            Избранное
-          </Tick>
-          <Tick value={f.archive} set={(v) => (f.archive = v ? '1' : '')}>
-            Архив
-          </Tick>
-          <button onClick={() => recipe({})}>Создать рецепт</button>
-        </div>
-        <details>
-          <summary>Диапазоны GH, KH, TDS, pH и сортировка</summary>
+          <div className="actions">
+            <Tick value={f.fav} set={(v) => (f.fav = v ? '1' : '')}>
+              <Heart />
+              Избранное
+            </Tick>
+            <Tick value={f.archive} set={(v) => (f.archive = v ? '1' : '')}>
+              Архив
+            </Tick>
+          </div>
+          <p>Диапазоны</p>
           <div className="grid">
             {['GH', 'KH', 'TDS', 'pH'].flatMap((k) =>
               ['min', 'max'].map((m, i) => (
@@ -267,7 +295,9 @@ export function Recipes() {
                   obj={f}
                   k={k + m}
                   label={
-                    k + (i ? ' до' : ' от') + (k === 'TDS' ? ' ppm' : k === 'pH' ? '' : ' мг/л CaCO₃')
+                    k +
+                    (i ? ' до' : ' от') +
+                    (k === 'TDS' ? ' ppm' : k === 'pH' ? '' : ' мг/л CaCO₃')
                   }
                 />
               )),
@@ -280,9 +310,26 @@ export function Recipes() {
             />
           </div>
         </details>
+        <button onClick={() => recipe({})}>Создать рецепт</button>
       </article>
-      {!list.length && <p>Нет подходящих рецептов</p>}
-      <section className="cards">
+      {!list.length && (
+        <article>
+          <p>
+            {f.archive && !app.recipes.some((p) => p.archived)
+              ? 'В архиве пока нет рецептов.'
+              : 'Нет рецептов по выбранным фильтрам.'}
+          </p>
+          <button
+            onClick={() => {
+              for (const key of Object.keys(f)) delete f[key]
+              update()
+            }}
+          >
+            Сбросить фильтры
+          </button>
+        </article>
+      )}
+      <section className="recipe-cards">
         {list.map((p) => {
           const personal = 'created' in p,
             star = app.favorites.includes(p.id),
@@ -293,7 +340,8 @@ export function Recipes() {
               <div className="row">
                 <span className="tag">{p.origin}</span>
                 <button
-                  aria-label="Избранное"
+                  aria-label={'Избранное: ' + p.name}
+                  aria-pressed={star}
                   onClick={() => {
                     app.favorites = toggle(app.favorites, p.id)
                     update()
@@ -307,16 +355,26 @@ export function Recipes() {
                 {p.group} {personal && ' · ' + local(p.created)}
               </small>
               <p>{p.aim}</p>
-              <Bars data={p.targets} />
+              <Bars data={p.targets} add={personal ? p.add : []} />
               <small>мг/л · KH по CaCO₃</small>
-              {personal && (
-                <p>
-                  {Object.entries(p.targets)
-                    .filter(([, v]) => v != null)
-                    .map(([k, v]) => (symbols[k] || k) + (p.add.includes(k) ? ' +' : ' ') + fmt(v))
-                    .join(' · ')}
-                </p>
-              )}
+              {personal && <p>
+                {Object.entries(p.targets)
+                  .filter(([k, v]) => v != null && !basic.includes(k))
+                  .map(
+                    ([k, v]) =>
+                      (symbols[k] || k) +
+                      (personal && p.add.includes(k) ? ' +' : ' ') +
+                      fmt(v) +
+                      (['KH', 'GH'].includes(k)
+                        ? ' мг/л CaCO₃'
+                        : k === 'pH'
+                          ? ''
+                          : k === 'TDS'
+                            ? ' ppm'
+                            : ' мг/л'),
+                  )
+                  .join(' · ')}
+              </p>}
               <details>
                 <summary>Состав и происхождение</summary>
                 <p>{p.note}</p>
@@ -329,7 +387,9 @@ export function Recipes() {
                   <>
                     <p>
                       {fmt(form.litres, 4)} л × {form.dilution} ·{' '}
-                      {form.grams.map(([i, h, g]) => formula(i, h) + ' ' + fmt(g, 5) + ' г').join(', ')}
+                      {form.grams
+                        .map(([i, h, g]) => formula(i, h) + ' ' + fmt(g, 5) + ' г')
+                        .join(', ')}
                     </p>
                     <p>
                       {Object.entries(fullProfile(p as Profile))
@@ -339,11 +399,17 @@ export function Recipes() {
                     </p>
                     {missing?.length ? (
                       <small>
-                        Нужны растворы {missing.join(', ')}. При адаптации могут измениться Na, K, Cl и
-                        SO₄.
+                        Нужны растворы {missing.join(', ')}. При адаптации могут измениться Na, K,
+                        Cl и SO₄.
                       </small>
                     ) : (
-                      <button onClick={() => apply(p, true)}>Применить полную формулу</button>
+                      <button onClick={() => apply(p, true)}>
+                        {form.grams.some(([i]) =>
+                          bottles.some((b) => b.i === i && b.status === 'Демо'),
+                        )
+                          ? 'Рассчитать полный состав с демо-растворами'
+                          : 'Рассчитать полный состав'}
+                      </button>
                     )}
                   </>
                 )}
@@ -352,12 +418,12 @@ export function Recipes() {
               <footer>
                 {!f.archive && (
                   <button className="primary" onClick={() => apply(p)}>
-                    Применить
+                    {personal ? 'Применить рецепт' : 'Применить базовый профиль'}
                   </button>
                 )}
                 <button onClick={() => recipe(p.targets, [], p.name, p)}>
                   <BookOpen />
-                  {personal ? 'Изменить' : 'В личные'}
+                  {personal ? 'Изменить' : 'Скопировать в личные'}
                 </button>
                 {personal && (
                   <>

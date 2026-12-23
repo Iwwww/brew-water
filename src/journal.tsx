@@ -19,7 +19,15 @@ import {
 } from './ui'
 import { now, uid, calculate, type Measurement, type Experiment, type Calculation } from './state'
 import { metrics, symbols, water, num, type Raw } from './domain'
-import { WaterFields, Source, loadMeasure, measurement, measurementsOK, units, blank } from './water'
+import {
+  WaterFields,
+  Source,
+  loadMeasure,
+  measurement,
+  measurementsOK,
+  units,
+  blank,
+} from './water'
 import { fromCalc, Bars } from './recipes'
 import { BottleInfo } from './stocks'
 import { Result } from './calculator'
@@ -43,18 +51,18 @@ function Note({ e }: { e: Experiment }) {
   return (
     <>
       <div className="grid">
-        <Field obj={o} k="Чай" label="Чай" placeholder="Например, Бай Му Дань" text />
+        <Field obj={o} k="Чай" label="Напиток" placeholder="Например, Бай Му Дань" text />
         <Pick
           obj={o}
           k="Категория"
-          label="Вид чая"
+          label="Вид чая (если применимо)"
           options={[
-            ['', 'Выберите вид'],
+            ['', 'Не указан'],
             ...new Set([...categories, ...(o.Категория ? [o.Категория] : [])]),
           ]}
         />
       </div>
-      <Rating o={o} k="Оценка" />
+      <Rating o={o} k="Оценка" label="Общая оценка напитка" />
       <Rating o={o} k="Вкус воды" />
       <Field
         obj={o}
@@ -88,7 +96,8 @@ function Note({ e }: { e: Experiment }) {
         <WaterFields o={e.post} />
       </details>
       <p>
-        {e.draft.source} · {e.result.status} {e.bottles.some((x) => x.status === 'Демо') && ' · Демо'}
+        {e.draft.source} · {e.result.status}{' '}
+        {e.bottles.some((x) => x.status === 'Демо') && ' · Демо'}
       </p>
       <Submit
         click={() => {
@@ -105,9 +114,16 @@ function Note({ e }: { e: Experiment }) {
 }
 export function record(c: Calculation) {
   open(
-    'Дегустация чая',
+    'Дегустация',
     <Note
-      e={structuredClone({ ...c, id: uid(), created: now(), data: {}, post: blank(), postValues: {} })}
+      e={structuredClone({
+        ...c,
+        id: uid(),
+        created: now(),
+        data: {},
+        post: blank(),
+        postValues: {},
+      })}
     />,
   )
 }
@@ -120,7 +136,7 @@ function MeasureEditor({ m }: { m: Measurement }) {
       <WaterFields o={m.raw} />
       <Submit
         click={() => {
-          if (!measurementsOK(m.raw)) return
+          if (!measurementsOK(m.raw, true)) return
           const previous = app.measurements.find((x) => x.id === m.id)
           const entry = measurement(m.raw, m.source, m.id, m.created)
           app.measurements = [entry, ...app.measurements.filter((x) => x.id !== m.id)]
@@ -147,14 +163,17 @@ function Compare({ list }: { list: (Experiment | Measurement)[] }) {
     const data: Raw = {}
     const fill = (prefix: string, values: Record<string, number | null>) =>
       metrics.forEach((k) => {
-        if (values[k] != null) data[prefix + ' ' + k + ' ' + (units[k] ?? 'мг/л')] = String(values[k])
+        if (values[k] != null)
+          data[prefix + ' ' + k + ' ' + (units[k] ?? 'мг/л')] = String(values[k])
       })
     if ('result' in x) {
       fill('База', x.base)
       fill('Итог', x.result.final)
       fill('Вклад', x.result.added)
       fill('Факт', x.postValues)
-      x.bottles.forEach((b, j) => (data['Доза ' + saltsName(b.i) + ' мл'] = String(x.result.actual[j])))
+      x.bottles.forEach(
+        (b, j) => (data['Доза ' + saltsName(b.i) + ' мл'] = String(x.result.actual[j])),
+      )
       Object.assign(data, x.data)
     } else {
       fill('База', x.canonical)
@@ -180,7 +199,8 @@ function Compare({ list }: { list: (Experiment | Measurement)[] }) {
               b = num(r[k])
             return (
               <span key={j}>
-                {j + 1}. {r[k] || '—'} {j > 0 && a != null && b != null ? ' (' + fmt(b - a) + ')' : ''}
+                {j + 1}. {r[k] || '—'}{' '}
+                {j > 0 && a != null && b != null ? ' (' + fmt(b - a) + ')' : ''}
               </span>
             )
           })}
@@ -192,23 +212,36 @@ function Compare({ list }: { list: (Experiment | Measurement)[] }) {
 import { salts } from './domain'
 const saltsName = (i: number) => salts[i].label
 function Graph({ rows, f }: { rows: Measurement[]; f: Raw }) {
+  const sources = [...new Set(rows.map((x) => x.source))]
+  const source = f.graphSource && sources.includes(f.graphSource) ? f.graphSource : sources[0]
   const k = f.metric || 'TDS',
-    sorted = rows.slice().sort((a, b) => a.created.localeCompare(b.created)),
+    sorted = rows
+      .filter((x) => x.source === source)
+      .sort((a, b) => a.created.localeCompare(b.created)),
     points = sorted.map((x) => x.canonical[k])
   const max = Math.max(1, ...points.map((x) => x ?? 0))
   return (
     <>
-      <Pick
-        obj={f}
-        k="metric"
-        label="Динамика"
-        options={metrics.map((m) => [m, m + ' ' + (units[m] ?? 'мг/л')])}
-      />
+      <div className="grid">
+        <Select
+          label="Источник на графике"
+          value={source}
+          options={sources}
+          set={(v) => (f.graphSource = v)}
+        />
+        <Pick
+          obj={f}
+          k="metric"
+          label="Показатель"
+          options={metrics.map((m) => [m, m + ' ' + (units[m] ?? 'мг/л')])}
+        />
+      </div>
       <div className="graph">
         {points.map((v, i) => (
-          <div key={i} title={sorted[i].source + ' • ' + local(sorted[i].created)}>
-            {fmt(v)}
-            <i style={{ height: v == null ? 0 : 2 + (80 * v) / max }} />
+          <div key={sorted[i].id}>
+            {fmt(v)} {sorted[i].basis[k] === 'Принято за 0' && <small>· допущение</small>}
+            <i aria-hidden="true" style={{ height: v == null ? 0 : 2 + (80 * v) / max }} />
+            <small>{local(sorted[i].created)}</small>
           </div>
         ))}
       </div>
@@ -228,6 +261,12 @@ function Entry({ e }: { e: Experiment }) {
       </div>
       <p>
         {d.source} · {d.profile || 'Свой профиль'} · {d.volume} л · {e.result.status}
+        {e.bottles.some((b) => b.status === 'Демо') && (
+          <>
+            {' '}
+            · <span className="tag">Демо</span>
+          </>
+        )}
       </p>
       {e.data.Категория && <span className="tag">{e.data.Категория}</span>}
       <p className="note">{e.data.Комментарий}</p>
@@ -242,26 +281,28 @@ function Entry({ e }: { e: Experiment }) {
       </div>
       <details>
         <summary>Снимок и фактические данные</summary>
-        <small>
-          Ядро {e.engine} · {e.id}
-        </small>
+        <h4>Фактические данные готовой воды</h4>
         <p>
-          {Object.entries(e.data)
-            .filter(([, v]) => v)
-            .map(([k, v]) => k + ' ' + v)
-            .join(' · ')}
-        </p>
-        <p>
-          Факт{' '}
+          {e.data.Этап && e.data.Этап + ' · '}
           {metrics
             .filter((k) => e.postValues[k] != null)
             .map((k) => (symbols[k] || k) + ' ' + fmt(e.postValues[k]) + ' ' + (units[k] ?? 'мг/л'))
-            .join(' · ')}{' '}
+            .join(' · ') || 'Нет замеров'}{' '}
           {e.post.comment}
         </p>
-        {e.bottles.map((b) => (
-          <BottleInfo b={b} key={b.id} />
-        ))}
+        <details>
+          <summary>Параметры заваривания и растворы</summary>
+          <p>
+            {['Урожай', 'Лист, г', 'Гайвань, мл', 'Нагрев, °C', 'Проливы, с', 'Время']
+              .filter((k) => e.data[k])
+              .map((k) => k + ': ' + e.data[k])
+              .join(' · ')}
+          </p>
+          {e.bottles.map((b) => (
+            <BottleInfo b={b} key={b.id} />
+          ))}
+        </details>
+        <h4>Расчёт на момент записи</h4>
         <Result c={e} history />
       </details>
       <footer>
@@ -284,7 +325,7 @@ function Entry({ e }: { e: Experiment }) {
                     )
                   }
                 >
-                  Старый снимок
+                  Посмотреть сохранённый расчёт
                 </button>
                 <button
                   onClick={() => {
@@ -300,7 +341,7 @@ function Entry({ e }: { e: Experiment }) {
                     go('calculator')
                   }}
                 >
-                  Сегодняшняя вода и бутылочки
+                  Пересчитать с текущей водой и растворами
                 </button>
               </footer>,
             )
@@ -314,7 +355,7 @@ function Entry({ e }: { e: Experiment }) {
               'Сохранить профиль',
               <footer>
                 <button onClick={() => fromCalc(e)}>Цели</button>
-                <button onClick={() => fromCalc(e, true)}>Получившийся состав</button>
+                <button onClick={() => fromCalc(e, true)}>Расчётный состав</button>
               </footer>,
             )
           }
@@ -326,8 +367,8 @@ function Entry({ e }: { e: Experiment }) {
   )
 }
 export function Journal() {
-  const [exp, set] = useState(true),
-    [f] = useState<Raw>({}),
+  const exp = location.hash !== '#/journal/water'
+  const [f] = useState<Raw>({}),
     [ids, choose] = useState<string[]>([])
   const list: (Experiment | Measurement)[] = exp ? [...app.experiments] : [...app.measurements]
   const rows = list.filter((x) => {
@@ -359,23 +400,23 @@ export function Journal() {
   }
   return (
     <>
-      <div className="chips">
-        {['Мои дегустации', 'Источники воды'].map((name, i) => (
-          <button
-            className={exp === !i ? 'selected' : ''}
-            key={i}
-            onClick={() => {
-              set(!i)
-              choose([])
-            }}
-          >
-            {name}
-          </button>
-        ))}
+      <div className="settings-tabs journal-tabs" role="navigation" aria-label="Разделы журнала">
+        <a href="#/journal" aria-current={exp ? 'page' : undefined}>
+          Мои дегустации
+        </a>
+        <a href="#/journal/water" aria-current={!exp ? 'page' : undefined}>
+          Замеры воды
+        </a>
       </div>
       <article>
         <div className="grid">
-          <Field obj={f} k="q" label="Поиск" placeholder="Чай, профиль, заметки" text />
+          <Field
+            obj={f}
+            k="q"
+            label="Поиск"
+            placeholder={exp ? 'Напиток, профиль или заметка' : 'Источник или заметка'}
+            text
+          />
           {exp && (
             <Pick
               obj={f}
@@ -418,7 +459,7 @@ export function Journal() {
                 }
               }}
             >
-              Оценить чай с текущей водой
+              Записать дегустацию с текущей водой
             </button>
           ) : (
             <button className="primary" onClick={() => edit()}>
@@ -442,7 +483,10 @@ export function Journal() {
           {(selected.length > 1 || (!exp && rows.length > 1)) && (
             <button
               onClick={() =>
-                open('Сравнение', <Compare list={selected.length > 1 ? selected : rows.slice(0, 2)} />)
+                open(
+                  'Сравнение',
+                  <Compare list={selected.length > 1 ? selected : rows.slice(0, 2)} />,
+                )
               }
             >
               Сравнить {selected.length > 1 ? selected.length : 'последние'}
@@ -453,12 +497,21 @@ export function Journal() {
           )}
         </footer>
         {exp && <TasteTable entries={rows as Experiment[]} ids={ids} choose={choose} />}
-        {!exp && !!rows.length && <Graph rows={rows as Measurement[]} f={f} />}
+        {!exp && !!rows.length && (
+          <details>
+            <summary>Динамика</summary>
+            <Graph rows={rows as Measurement[]} f={f} />
+          </details>
+        )}
       </article>
       {!rows.length && (
         <article>
           Нет записей.{' '}
-          {exp ? 'Добавьте комментарий и оцените вкус чая.' : 'Добавьте первый замер источника.'}
+          {f.q || f.date || f.source || f.category
+            ? 'Измените фильтры, чтобы увидеть записи.'
+            : exp
+              ? 'Добавьте первую дегустацию.'
+              : 'Добавьте первый замер источника.'}
         </article>
       )}
       {rows.map((x) => (
@@ -479,13 +532,27 @@ export function Journal() {
               <p>
                 {metrics
                   .filter((k) => x.canonical[k] != null)
-                  .map((k) => k + ' ' + fmt(x.canonical[k]) + ' ' + (units[k] ?? 'мг/л'))
+                  .map(
+                    (k) =>
+                      (symbols[k] || k) +
+                      ' ' +
+                      fmt(x.canonical[k]) +
+                      ' ' +
+                      (units[k] ?? 'мг/л') +
+                      (x.basis[k] === 'Принято за 0'
+                        ? ' (допущение)'
+                        : x.basis[k] === 'Расчёт'
+                          ? ' (расчёт)'
+                          : ''),
+                  )
                   .join(' • ')}
               </p>
               <p>{x.raw.comment}</p>
               <footer>
                 <button onClick={() => edit(x)}>Изменить</button>
-                <button onClick={() => edit({ ...x, id: uid(), created: now() })}>Дублировать</button>
+                <button onClick={() => edit({ ...x, id: uid(), created: now() })}>
+                  Дублировать
+                </button>
                 <button
                   onClick={() => {
                     loadMeasure(x.source, x)

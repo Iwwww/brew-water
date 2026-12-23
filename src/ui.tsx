@@ -1,10 +1,12 @@
-import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useSyncExternalStore, type ReactNode } from 'react'
 import { X, ChevronDown, Check } from 'lucide-react'
 import { load, storageKey, type State } from './state'
 import { num, invalid, type Raw } from './domain'
 const loaded = load()
+export const fresh = loaded.fresh
 export let app = loaded.state,
   warning = loaded.error,
+  recovery = loaded.recovery,
   toast = '',
   modal: ReactNode = null,
   title = ''
@@ -12,6 +14,7 @@ let version = 0,
   timer: number,
   notice: number,
   dirty = false
+let modalTrigger: HTMLElement | null = null
 const listeners = new Set<() => void>()
 export function useStore() {
   useSyncExternalStore(
@@ -51,6 +54,7 @@ export function update() {
 export function replace(a: State) {
   app = a
   warning = ''
+  recovery = null
   update()
   flush()
 }
@@ -64,6 +68,7 @@ export function say(text: string) {
   }, 3500)
 }
 export function open(label: string, body: ReactNode) {
+  if (!modal) modalTrigger = document.activeElement as HTMLElement | null
   clearTimeout(notice)
   toast = ''
   title = label
@@ -71,8 +76,14 @@ export function open(label: string, body: ReactNode) {
   render()
 }
 export function close() {
+  const trigger = modalTrigger
+  modalTrigger = null
   modal = null
   render()
+  if (trigger)
+    requestAnimationFrame(() => {
+      if (!modal && trigger.isConnected) trigger.focus({ preventScroll: true })
+    })
 }
 export function go(path: string) {
   close()
@@ -108,7 +119,10 @@ export const fmt = (n: number | null | undefined, d = 2, min = 0) =>
         minimumFractionDigits: min,
       })
 export const local = (iso: string) =>
-  new Date(iso).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' })
+  new Date(iso).toLocaleString('ru-RU', {
+    dateStyle: 'short',
+    timeStyle: 'short',
+  })
 export function Field({
   obj,
   k,
@@ -135,6 +149,7 @@ export function Field({
   type?: string
 }) {
   const bad = !text && !multi && !type && invalid(obj[k], max, min)
+  const help = useId()
   function edit(v: string) {
     if (v.length > 50000) {
       say('Максимум 50 000 символов')
@@ -158,18 +173,19 @@ export function Field({
           <input
             aria-label={label}
             aria-invalid={bad}
+            aria-describedby={unit || bad ? help : undefined}
             type={type || 'text'}
             placeholder={placeholder ?? (text ? '' : '—')}
             inputMode={text || type ? undefined : 'decimal'}
             value={obj[k] ?? ''}
             onChange={(e) => edit(e.target.value)}
           />
-          {unit && <small>{unit}</small>}
+          {unit && <small id={!bad ? help : undefined}>{unit}</small>}
         </span>
       )}
       {bad && (
-        <small className="bad">
-          От {min ?? 0} до {max ?? 100000}
+        <small id={help} className="bad">
+          Введите число от {fmt(min ?? 0, 9)} до {fmt(max ?? 100000, 9)} {unit}
         </small>
       )}
     </label>
@@ -180,12 +196,20 @@ export function Select({
   label,
   options,
   set,
+  favorites = [],
 }: {
   value: string
   label: string
   options: (string | string[])[]
   set: (v: string) => void
+  favorites?: string[]
 }) {
+  const option = (x: string | string[]) => {
+    const [key, name] = typeof x === 'string' ? [x, x] : x
+    return <option value={key} key={key}>{name}</option>
+  }
+  const favoriteOptions = options.filter((x) => favorites.includes(typeof x === 'string' ? x : x[0]))
+  const otherOptions = options.filter((x) => !favorites.includes(typeof x === 'string' ? x : x[0]))
   return (
     <label className="field">
       {label}
@@ -198,14 +222,12 @@ export function Select({
             update()
           }}
         >
-          {options.map((x) => {
-            const [key, name] = typeof x === 'string' ? [x, x] : x
-            return (
-              <option value={key} key={key}>
-                {name}
-              </option>
-            )
-          })}
+          {favoriteOptions.length ? (
+            <>
+              <optgroup label="Избранное" className="favorite-options">{favoriteOptions.map(option)}</optgroup>
+              <optgroup label="Остальные рецепты">{otherOptions.map(option)}</optgroup>
+            </>
+          ) : options.map(option)}
         </select>
         <ChevronDown size={16} />
       </span>
@@ -281,6 +303,7 @@ export function Chips({
       {options.map((x) => (
         <button
           key={x}
+          aria-pressed={num(obj[k]) === x}
           className={num(obj[k]) === x ? 'selected' : ''}
           onClick={() => {
             obj[k] = fmt(x, 4)

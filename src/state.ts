@@ -72,7 +72,14 @@ const recipe = z.object({
   note: str,
   url: str,
 })
-const measure = z.object({ id, source: id, created: date, raw, canonical: values, basis: raw })
+const measure = z.object({
+  id,
+  source: id,
+  created: date,
+  raw,
+  canonical: values,
+  basis: raw,
+})
 const draft = z.object({
   raw,
   source: id,
@@ -118,7 +125,8 @@ const experiment = z
     result,
   })
   .refine(
-    (e) => e.bottles.length === e.result.actual.length && e.bottles.length === e.result.exact.length,
+    (e) =>
+      e.bottles.length === e.result.actual.length && e.bottles.length === e.result.exact.length,
   )
 const schema = z.object({
   schemaVersion: z.literal(1),
@@ -210,7 +218,8 @@ export function parseBackup(text: string) {
     !a.sources.includes(a.settings.source) ||
     a.inventory.some(
       (v, i) =>
-        !salts[i].forms[+v.h] || !Object.keys(initial().inventory[i]).every((k) => Object.hasOwn(v, k)),
+        !salts[i].forms[+v.h] ||
+        !Object.keys(initial().inventory[i]).every((k) => Object.hasOwn(v, k)),
     )
   )
     throw Error('Неполные настройки')
@@ -226,7 +235,7 @@ export function merge(a: State, b: State) {
     const list: { id: string }[] = out[key]
     for (const row of structuredClone(b[key])) {
       const other = list.find((x) => x.id === row.id)
-      if (other && JSON.stringify(other) === JSON.stringify(row)) continue
+      if (other && stableJson(other) === stableJson(row)) continue
       if (other) {
         ids.set(row.id, uid())
         row.id = ids.get(row.id)!
@@ -245,15 +254,35 @@ export function merge(a: State, b: State) {
 export const storageKey =
   'tea-water-lab:v1:' +
   (typeof location === 'undefined' ? '' : location.pathname.replace(/index\.html$/, ''))
+function stableJson(value: unknown) {
+  return JSON.stringify(value, (_, entry: unknown) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return entry
+    return Object.fromEntries(
+      Object.keys(entry)
+        .sort()
+        .map((key) => [key, (entry as Record<string, unknown>)[key]]),
+    )
+  })
+}
 export function load() {
+  let text: string | null = null
   try {
-    const text = localStorage.getItem(storageKey)
-    return { state: text === null ? initial() : parseBackup(text), error: '' }
+    text = localStorage.getItem(storageKey)
+    return {
+      state: text === null ? initial() : parseBackup(text),
+      error: '',
+      fresh: text === null,
+      recovery: null,
+    }
   } catch {
     return {
       state: initial(),
+      fresh: false,
+      recovery: text,
       error:
-        'Хранилище недоступно или данные несовместимы. Автосохранение отключено. Выгрузите JSON в настройках.',
+        text === null
+          ? 'Хранилище недоступно. Новые данные не сохраняются автоматически.'
+          : 'Сохранённые данные не удалось открыть. Они не изменены. В настройках можно скачать их исходную копию.',
     }
   }
 }
@@ -322,7 +351,8 @@ export function calculate(a: State) {
   if (blocked.some((k) => ['Mg', 'Ca'].includes(k))) blocked.push('GH')
   const bottles = available(a).filter((b) => {
     const salt = salts[b.i]
-    if (t.GH != null && t.Mg == null && t.Ca == null && b.c.GH && salt.a !== d.ghSource) return false
+    if (t.GH != null && t.Mg == null && t.Ca == null && b.c.GH && salt.a !== d.ghSource)
+      return false
     if (blocked.some((k) => b.c[k] && d.targets[k])) return false
     if (!validTool(num(b.cap) ?? 0, num(b.step) ?? 0)) {
       errors.push('Проверьте шприц ' + salt.label)
@@ -332,7 +362,11 @@ export function calculate(a: State) {
       errors.push(salt.label + ': температура вне каталога или не учтены ионы растворителя')
     return true
   })
-  const targets: Values = { ...t, TDS: num(d.targets.TDS, 10000), pH: num(d.targets.pH, 14) }
+  const targets: Values = {
+    ...t,
+    TDS: num(d.targets.TDS, 10000),
+    pH: num(d.targets.pH, 14),
+  }
   if (d.profile) {
     for (const k of keys)
       if (t[k] != null && w.v[k] == null && !d.add.includes(k)) {
