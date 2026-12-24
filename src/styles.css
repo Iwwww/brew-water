@@ -382,13 +382,13 @@ details[open]:not(.info-help) { margin-bottom: 10px; }
 }
 .vseg-key:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .vseg-lens {
-  position: absolute; border-radius: 999px; pointer-events: none; border: 1px solid #d6a22a7a;
+  position: absolute; border-radius: 999px; pointer-events: none; border: 2px solid var(--accent);
   background:
-    radial-gradient(130% 150% at 28% 10%, #ffffffd6, #ffffff33 34%, #ffffff00 62%),
-    color-mix(in srgb, var(--accent) 62%, transparent);
+    linear-gradient(180deg, #ffffff1f, #ffffff00 40%),
+    color-mix(in srgb, var(--accent) 35%, transparent);
   box-shadow:
-    inset 0 0 0 1px #ffffff59, inset 0 2px 3px #ffffffbf, inset 0 -5px 8px -3px #6a510377,
-    0 3px 6px #00000047, 0 0 14px #d6a22a45;
+    inset 0 -3px 5px -3px #6a51035c,
+    0 2px 4px #00000038, 0 0 10px #d6a22a33;
   transition: left .22s ease-out, width .22s ease-out, top .22s ease-out, height .22s ease-out, opacity .15s;
 }
 
