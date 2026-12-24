@@ -15,7 +15,9 @@ const DIGIT: Record<string, number[]> = {
   '8': [0, 1, 2, 3, 4, 5, 6], '9': [0, 1, 2, 3, 5, 6], '-': [6],
 }
 export function SegmentDisplay({ value }: { value: string }) {
-  const chars = [...value].slice(0, 9)
+  // Окно в 4 разряда, как у живого модуля:leading blank cells stay ghost-only,
+  // so the digit size no longer depends on how many digits the value has
+  const chars = [...value.trim().padStart(4, ' ')].slice(0, 9)
   const W = chars.reduce((w, c) => w + ('.,'.includes(c) ? 46 : 122), 0) || 122
   let x = 0
   return (

@@ -228,7 +228,7 @@ export function SaveMeasure() {
   const label = keys.some((k) => o['zero' + k]) ? 'Сохранить с допущением' : 'Сохранить измерение'
   return (
     <button
-      className="primary"
+      className="plain"
       aria-label={label}
       title={label}
       onClick={(e) => {

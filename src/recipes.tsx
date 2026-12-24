@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react'
 import { useState } from 'react'
 import { Star } from 'lucide-react'
 import {
@@ -255,7 +256,7 @@ export function CompareProfiles({ list }: { list: (Recipe | Profile)[] }) {
                   return (
                     <div className="compare-bar" key={p.id} title={p.name}>
                       <span>{p.name}</span>
-                      <i style={{ width: ((v ?? 0) / mx) * 100 + '%' }} />
+                      <i style={{ '--w': (mx > 0 ? ((v ?? 0) / mx) * 100 : 0) + '%' } as CSSProperties} />
                       <small>{fmt(v)}</small>
                     </div>
                   )

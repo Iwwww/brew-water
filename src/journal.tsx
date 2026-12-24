@@ -72,7 +72,7 @@ function Note({ e }: { e: Experiment }) {
         placeholder="Что понравилось? Что изменить в следующий раз?"
         multi
       />
-      <details className="tasting">
+      <details className="tasting" open>
         <summary>Профиль вкуса</summary>
         <small>1 — едва заметно, 5 — ярко выражено. Повторное нажатие снимает оценку.</small>
         <Radar data={[o]} />
@@ -231,7 +231,7 @@ function Trend({ rows, f }: { rows: Measurement[]; f: Raw }) {
   const W = 660, H = 212, L = 48, R = 12, TP = 16, B = 30
   const t0 = known.length ? known[0].t : 0,
     t1 = known.length ? known[known.length - 1].t : 1
-  const X = (t: number) => (t1 === t0 ? (W - L - R) / 2 + L : L + ((W - L - R) * (t - t0)) / (t1 - t0))
+  const X = (t: number) => (t1 === t0 ? L + (W - L - R) / 2 : L + 5 + ((W - L - R - 10) * (t - t0)) / (t1 - t0))
   const Y = (v: number) => TP + (H - TP - B) * (1 - (v - min) / (max - min || 1))
   const runs: string[] = []
   let run: string[] = []
@@ -281,17 +281,24 @@ function Trend({ rows, f }: { rows: Measurement[]; f: Raw }) {
         </defs>
         <rect x={L} y={TP} width={W - L - R} height={H - TP - B} fill="var(--paper)" stroke="var(--rule)" />
         <rect x={L} y={TP} width={W - L - R} height={H - TP - B} fill="url(#mm)" stroke="none" />
-        {[0, 0.5, 1].map((r) => {
-          const v = min + (max - min) * r
-          return (
-            <g key={r}>
-              <line x1={L} x2={W - R} y1={Y(v)} y2={Y(v)} className="axis" />
-              <text x={L - 7} y={Y(v) + 3} textAnchor="end">
-                {fmt(v, 1)}
-              </text>
-            </g>
-          )
-        })}
+        {known.length ? (
+          <>
+            <text x={4} y={11}>{units[k] ?? 'мг/л'}</text>
+            {[0, 0.5, 1].map((r) => {
+              const v = min + (max - min) * r
+              return (
+                <g key={r}>
+                  <line x1={L} x2={W - R} y1={Y(v)} y2={Y(v)} className="axis" />
+                  <text x={L - 7} y={Y(v) + 3} textAnchor="end">
+                    {fmt(v, 1)}
+                  </text>
+                </g>
+              )
+            })}
+          </>
+        ) : (
+          <text x={(L + W - R) / 2} y={(TP + H - B) / 2} textAnchor="middle">нет значений по показателю</text>
+        )}
         {runs.map((s, i) => (
           <polyline key={i} points={s} className="series" />
         ))}
@@ -632,7 +639,7 @@ export function Journal() {
                       {['TDS', 'GH', 'KH', 'pH'].map((k) => (
                         <td className="num" key={k} data-hide={k === 'pH' || undefined}>
                           {fmt(x.canonical[k])}
-                          {x.basis[k] === 'Принято за 0' ? ' *' : x.basis[k] === 'Расчёт' ? ' †' : ''}
+                          {x.basis[k] === 'Принято за 0' ? <sup>*</sup> : x.basis[k] === 'Расчёт' ? <sup>†</sup> : ''}
                         </td>
                       ))}
                       <td className="row-actions">

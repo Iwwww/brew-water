@@ -88,9 +88,9 @@ function Import({ data, complete }: { data: State; complete?: () => void }) {
 function ImportFile({ complete }: { complete?: () => void }) {
   return (
     <label className="file-upload">
-      <span className="file-button">Восстановить из JSON</span>
+      <span className="file-button">Восстановить данные из JSON</span>
       <input
-        aria-label="Восстановить из JSON"
+        aria-label="Восстановить данные из JSON"
         type="file"
         accept=".json,application/json"
         onChange={async (e) => {

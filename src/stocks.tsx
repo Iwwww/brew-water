@@ -105,7 +105,7 @@ export function Tools() {
         <Field obj={s} k="step" label="Цена деления, мл" min={0.001} max={1000} />
         <Select
           label="Быстрая цена деления"
-          value={String([0.05, 0.1, 0.2].find((x) => Number(s.step) === x) ?? '')}
+          value={String([0.05, 0.1, 0.2].find((x) => Math.abs((num(s.step) ?? NaN) - x) < 1e-9) ?? '')}
           options={[
             ['0.05', '0,05 мл'],
             ['0.1', '0,1 мл'],

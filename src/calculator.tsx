@@ -157,7 +157,7 @@ function Channel({ k, edit }: { k: string; edit: (k: string, v: string) => void 
           title="Очистить цель"
           onClick={() => edit(k, '')}
         >
-          ×
+          <span>×</span>
         </button>
       </div>
     </div>
@@ -228,20 +228,34 @@ function Targets({ hasResult }: { hasResult: boolean }) {
             <small>мл</small>
           </span>
         </span>
-        <Select
-          label="Быстрый объём"
-          value={String(volumes.find((x) => Math.round((num(d.volume) ?? -1) * 1000) === x) ?? '')}
-          options={[
-            ...volumes.map(
-              (x) =>
-                [String(x), x >= 1000 ? fmt(x / 1000, 2) + ' л' : x + ' мл'] as [string, string],
-            ),
-            ['', 'Свой объём'],
-          ]}
-          set={(v) => {
-            if (v) d.volume = fmt(Number(v) / 1000, 6)
-          }}
-        />
+        {(() => {
+          const VMIN = 250, VMAX = 5000
+          const ml = num(d.volume) == null ? null : Math.round(num(d.volume)! * 1000)
+          const pct = (x: number) => ((x - VMIN) / (VMAX - VMIN)) * 100
+          const vp = ml == null ? 0 : Math.min(100, Math.max(0, pct(ml)))
+          return (
+            <div className="vslider">
+              <input
+                type="range"
+                aria-label="Быстрый объём"
+                min={VMIN}
+                max={VMAX}
+                step={50}
+                value={ml == null ? VMIN : Math.min(VMAX, Math.max(VMIN, ml))}
+                onChange={(e) => {
+                  d.volume = fmt(Number(e.target.value) / 1000, 6)
+                  update()
+                }}
+              />
+              {volumes.map((x) => (
+                <i key={x} style={{ left: `calc(17px + (100% - 34px) * ${(pct(x) / 100).toFixed(3)})` }} />
+              ))}
+              <b className="vglass" style={{ left: `clamp(32px, calc(17px + (100% - 34px) * ${(vp / 100).toFixed(3)}), calc(100% - 32px))` }}>
+                {ml == null ? '—' : fmt(ml) + ' мл'}
+              </b>
+            </div>
+          )
+        })()}
       </div>
       <div className="recipe-select">
         <Select
@@ -373,7 +387,7 @@ function Targets({ hasResult }: { hasResult: boolean }) {
           >
             К дозировке ↓
           </button>
-        )}
+      )}
       </div>
     </article>
   )
@@ -544,10 +558,12 @@ export function Result({ c, history = false }: { c: Calculation; history?: boole
           Значения не округлены до делений шприца. Для приготовления используйте обычную дозировку.
         </small>
       )}
+      <div className="mixrow">
       <div className="mix">
         <Droplet />
         <span className="grow">{mix}</span>
-        {!history && !!doses.length && (
+      </div>
+      {!history && !!doses.length && (
           <button
             aria-label={
               demo
