@@ -499,6 +499,9 @@ tbody th, td:first-child { text-align: left; }
 
 /* Настройки и первый запуск — утилитарно и плоско (DESIGN.md §8, §9) */
 .settings-page { max-width: 900px; }
+/* не центрироваться внутри 1240-колонки — левый край как у заголовка и табов */
+/* левый край — как у header: левый край 1240-зоны, а не центр 100% */
+main > .settings-page { margin-inline: max(0px, calc((100% - 1240px) / 2)) auto !important; }
 .settings-tabs { display: flex; gap: 4px; flex-wrap: wrap; padding-bottom: 14px; border-bottom: 1px solid var(--rule); }
 .settings-tabs a { display: inline-flex; align-items: center; min-height: 34px; padding: 0 12px; border-radius: 3px; color: var(--muted); text-decoration: none; font-weight: 550; }
 .settings-tabs a:hover, .settings-tabs a[aria-current='page'] { background: var(--grid); color: var(--ink); }
