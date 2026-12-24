@@ -16,7 +16,7 @@ import {
   Tick,
   Field,
   Pick,
-  Chips,
+  Select,
 } from './ui'
 import { Syringe } from './syringe'
 export function BottleIcon({ i }: { i: number }) {
@@ -87,7 +87,6 @@ export function Tools() {
       <div className="grid">
         {[
           ['cap', 'Вместимость шприца, мл'],
-          ['step', 'Цена деления, мл'],
           ['scale', 'Шаг весов, г'],
           ['volume', 'Итоговый объём по умолчанию, л'],
         ].map(([k, label]) => (
@@ -101,7 +100,24 @@ export function Tools() {
           />
         ))}
       </div>
-      <Chips obj={s} k="step" options={[0.05, 0.1, 0.2]} unit=" мл" />
+      {/* Цена деления: быстрый выбор или свой ввод (по образцу объёма) */}
+      <span className="step-pair">
+        <Field obj={s} k="step" label="Цена деления, мл" min={0.001} max={1000} />
+        <Select
+          label="Быстрая цена деления"
+          value={String([0.05, 0.1, 0.2].find((x) => Number(s.step) === x) ?? '')}
+          options={[
+            ['0.05', '0,05 мл'],
+            ['0.1', '0,1 мл'],
+            ['0.2', '0,2 мл'],
+            ['', 'Своя…'],
+          ]}
+          set={(v) => {
+            if (v) s.step = fmt(Number(v), 6)
+            update()
+          }}
+        />
+      </span>
       {/* Схема шприца показывает выбранную градуировку (DESIGN.md §8) */}
       {validTool(num(s.cap) ?? 0, num(s.step) ?? 0) && (
         <div className="tool-preview">

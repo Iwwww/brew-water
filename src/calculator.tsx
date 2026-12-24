@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { app, update, fmt, local, toggle, copy, Tick, Field, Lcd, Select, Pick } from './ui'
 import { Syringe } from './syringe'
+import { SegmentDisplay } from './segments'
 import {
   basic,
   keys,
@@ -151,7 +152,7 @@ function Channel({ k, edit }: { k: string; edit: (k: string, v: string) => void 
           +
         </button>
         <button
-          className="key"
+          className="key clear"
           aria-label={'Очистить цель ' + symbols[k]}
           title="Очистить цель"
           onClick={() => edit(k, '')}
@@ -213,6 +214,7 @@ function Targets({ hasResult }: { hasResult: boolean }) {
         <span className="field">
           <b>Объём готовой воды</b>
           <span className="lcd big">
+            <SegmentDisplay value={num(d.volume) == null ? '   ' : String(Math.round(num(d.volume)! * 1000))} />
             <input
               aria-label="Объём готовой воды"
               inputMode="decimal"
@@ -544,7 +546,22 @@ export function Result({ c, history = false }: { c: Calculation; history?: boole
       )}
       <div className="mix">
         <Droplet />
-        {mix}
+        <span className="grow">{mix}</span>
+        {!history && !!doses.length && (
+          <button
+            aria-label={
+              demo
+                ? 'Копировать пример'
+                : d.exact
+                  ? 'Копировать расчёт'
+                  : 'Копировать дозировку'
+            }
+            title="Копировать"
+            onClick={() => copy(text)}
+          >
+            <Copy />
+          </button>
+        )}
       </div>
       {doses.map(({ b, dose, cap, step, full, rest, fraction, instruction }) => {
         const s = salts[b.i]
@@ -630,27 +647,12 @@ export function Result({ c, history = false }: { c: Calculation; history?: boole
           <footer className="result-actions">
             <button className="primary" onClick={() => record(c)}>
               <NotebookPen />
-              Записать дегустацию
+              Записать
             </button>
             <button onClick={() => fromCalc(c)}>
               <Bookmark />
-              Сохранить цели как рецепт
+              Сохранить рецепт
             </button>
-            {!!doses.length && (
-              <button
-                aria-label={
-                  demo
-                    ? 'Копировать пример'
-                    : d.exact
-                      ? 'Копировать расчёт'
-                      : 'Копировать дозировку'
-                }
-                title="Копировать"
-                onClick={() => copy(text)}
-              >
-                <Copy />
-              </button>
-            )}
           </footer>
         </>
       )}

@@ -59,7 +59,7 @@ if (mode === 'seed') {
   ]
   for (const [tea, kind, score, taste, note] of tastings) {
     await go(page, 'calculator')
-    await btn(page, 'Записать дегустацию')
+    await btn(page, 'Записать')
     await box(page, 'Напиток', dlg(page)).fill(tea)
     await box(page, 'Вид чая (если применимо)', dlg(page)).selectOption(kind)
     await box(page, 'Общая оценка напитка ' + score, dlg(page)).click()
