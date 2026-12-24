@@ -128,10 +128,12 @@ function VolSegmented({ value, set }: { value: number | null; set: (x: number) =
     document.fonts?.ready.then(measure)
     return () => removeEventListener('resize', measure)
   }, [idx])
-  const pick = (e: { clientX: number; clientY: number }) => {
-    const el = document.elementFromPoint(e.clientX, e.clientY)?.closest('.vseg-key')
-    const i = refs.current.indexOf(el as HTMLButtonElement)
-    if (i >= 0 && i !== idx) set(volumes[i])
+  const pick = (e: { clientX: number }) => {
+    const host = refs.current[0]?.parentElement
+    if (!host) return
+    const r = host.getBoundingClientRect()
+    const i = Math.min(volumes.length - 1, Math.max(0, Math.floor(((e.clientX - r.left) / r.width) * volumes.length)))
+    if (i !== idx) set(volumes[i])
   }
   return (
     <div
@@ -205,6 +207,7 @@ function Channel({ k, edit }: { k: string; edit: (k: string, v: string) => void 
           />
         </div>
       </div>
+      <div className="chan-foot">
       <Lcd
         obj={d.targets}
         k={k}
@@ -228,6 +231,7 @@ function Channel({ k, edit }: { k: string; edit: (k: string, v: string) => void 
         >
           <span>×</span>
         </button>
+      </div>
       </div>
     </div>
   )
@@ -458,17 +462,21 @@ function Composition({ c }: { c: Calculation }) {
           </tr>
         </thead>
         <tbody>
-          {shown.map((k) => (
-            <tr key={k}>
-              <th scope="row">{symbols[k]}</th>
-              <td>{fmt(r.added[k])}</td>
-              <td>{fmt(r.final[k])}</td>
-              <td>
-                {targets[k] != null && (r.mix[k] == null || draft.add.includes(k)) ? '+' : ''}
-                {fmt(targets[k])}
-              </td>
-            </tr>
-          ))}
+          {shown.map((k) => {
+            const goal = targets[k] != null,
+              add = goal && (r.mix[k] == null || draft.add.includes(k))
+            return (
+              <tr key={k} className={goal ? 'goal' : undefined}>
+                <th scope="row">{symbols[k]}</th>
+                <td>{fmt(r.added[k])}</td>
+                <td>{fmt(r.final[k])}</td>
+                <td>
+                  {add ? <b>+</b> : ''}
+                  {fmt(targets[k])}
+                </td>
+              </tr>
+            )
+          })}
         </tbody>
       </table>
       <small>«+» — цель по добавке. «—» — недостаточно данных для расчёта.</small>

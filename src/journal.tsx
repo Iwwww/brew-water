@@ -156,8 +156,8 @@ function MeasureEditor({ m }: { m: Measurement }) {
     </>
   )
 }
-function edit(m = measurement(blank(), app.draft.source)) {
-  open('Замер источника', <MeasureEditor m={structuredClone(m)} />)
+function edit(m = measurement(blank(), app.draft.source), title = 'Новый замер источника') {
+  open(title, <MeasureEditor m={structuredClone(m)} />)
 }
 function Compare({ list }: { list: (Experiment | Measurement)[] }) {
   const rows = list.map((x) => {
@@ -638,12 +638,13 @@ export function Journal() {
                       <td>{x.source}</td>
                       {['TDS', 'GH', 'KH', 'pH'].map((k) => (
                         <td className="num" key={k} data-hide={k === 'pH' || undefined}>
-                          {fmt(x.canonical[k])}
+                          {/* §6.2: pH всегда с одним знаком после запятой, «8,0» */}
+                          {k === 'pH' ? fmt(x.canonical[k], 1, 1) : fmt(x.canonical[k])}
                           {x.basis[k] === 'Принято за 0' ? <sup>*</sup> : x.basis[k] === 'Расчёт' ? <sup>†</sup> : ''}
                         </td>
                       ))}
                       <td className="row-actions">
-                        <button onClick={() => edit(x)}>Изменить</button>
+                        <button onClick={() => edit(x, 'Замер источника')}>Изменить</button>
                         <button onClick={() => edit({ ...x, id: uid(), created: now() })}>
                           Дублировать
                         </button>
