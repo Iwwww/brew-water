@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import type { CSSProperties } from 'react'
 import {
   FlaskConical,
   Copy,
@@ -100,6 +101,74 @@ function Volume() {
   )
 }
 const volumes = [250, 500, 750, 1000, 1500, 2000, 3000, 5000]
+
+// Сегментный переключатель объёма: капсулы статичны, по выбранной скользит
+// полупрозрачное цветное стёклышко (замер левого/правого края кнопок)
+function VolSegmented({ value, set }: { value: number | null; set: (x: number) => void }) {
+  const refs = useRef<(HTMLButtonElement | null)[]>([])
+  const drag = useRef(false)
+  const [lens, setLens] = useState({ left: 0, top: 0, width: 0, height: 0, on: false })
+  const idx = value == null ? -1 : volumes.indexOf(value)
+  useEffect(() => {
+    const measure = () => {
+      const el = refs.current[idx],
+        host = refs.current[0]?.parentElement
+      if (idx < 0 || !el || !host) {
+        setLens((l) => (l.on ? { ...l, on: false } : l))
+        return
+      }
+      const r = el.getBoundingClientRect(),
+        h = host.getBoundingClientRect(),
+        p = { left: r.left - h.left, top: r.top - h.top, width: r.width, height: r.height, on: true }
+      // новый объект лишь при реальном сдвиге — иначе React уходит в цикл ре-рендеров
+      setLens((l) => (l.on && l.left === p.left && l.top === p.top && l.width === p.width && l.height === p.height ? l : p))
+    }
+    measure()
+    addEventListener('resize', measure)
+    document.fonts?.ready.then(measure)
+    return () => removeEventListener('resize', measure)
+  }, [idx])
+  const pick = (e: { clientX: number; clientY: number }) => {
+    const el = document.elementFromPoint(e.clientX, e.clientY)?.closest('.vseg-key')
+    const i = refs.current.indexOf(el as HTMLButtonElement)
+    if (i >= 0 && i !== idx) set(volumes[i])
+  }
+  return (
+    <div
+      className="vseg"
+      role="radiogroup"
+      aria-label="Быстрый объём"
+      onPointerDown={(e) => {
+        drag.current = true
+        pick(e)
+      }}
+      onPointerMove={(e) => drag.current && e.buttons && pick(e)}
+      onPointerUp={() => (drag.current = false)}
+      onPointerLeave={() => (drag.current = false)}
+    >
+      {volumes.map((x, i) => (
+        <button
+          key={x}
+          type="button"
+          role="radio"
+          aria-checked={idx === i}
+          className="vseg-key"
+          ref={(el) => {
+            refs.current[i] = el
+          }}
+        >
+          {x >= 1000 ? fmt(x / 1000, 2) + ' л' : x + ' мл'}
+        </button>
+      ))}
+      <i
+        aria-hidden="true"
+        className="vseg-lens"
+        style={{ left: lens.left, top: lens.top, width: lens.width, height: lens.height, opacity: lens.on ? 1 : 0 } as CSSProperties}
+      />
+    </div>
+  )
+}
+
 const channelName: Raw = { Mg: 'Магний', Ca: 'Кальций', KH: 'Щёлочность' }
 const channelColor: Raw = { Mg: salts[0].color, Ca: salts[1].color, KH: salts[2].color }
 function Channel({ k, edit }: { k: string; edit: (k: string, v: string) => void }) {
@@ -228,34 +297,13 @@ function Targets({ hasResult }: { hasResult: boolean }) {
             <small>мл</small>
           </span>
         </span>
-        {(() => {
-          const VMIN = 250, VMAX = 5000
-          const ml = num(d.volume) == null ? null : Math.round(num(d.volume)! * 1000)
-          const pct = (x: number) => ((x - VMIN) / (VMAX - VMIN)) * 100
-          const vp = ml == null ? 0 : Math.min(100, Math.max(0, pct(ml)))
-          return (
-            <div className="vslider">
-              <input
-                type="range"
-                aria-label="Быстрый объём"
-                min={VMIN}
-                max={VMAX}
-                step={50}
-                value={ml == null ? VMIN : Math.min(VMAX, Math.max(VMIN, ml))}
-                onChange={(e) => {
-                  d.volume = fmt(Number(e.target.value) / 1000, 6)
-                  update()
-                }}
-              />
-              {volumes.map((x) => (
-                <i key={x} style={{ left: `calc(17px + (100% - 34px) * ${(pct(x) / 100).toFixed(3)})` }} />
-              ))}
-              <b className="vglass" style={{ left: `clamp(32px, calc(17px + (100% - 34px) * ${(vp / 100).toFixed(3)}), calc(100% - 32px))` }}>
-                {ml == null ? '—' : fmt(ml) + ' мл'}
-              </b>
-            </div>
-          )
-        })()}
+        <VolSegmented
+          value={num(d.volume) == null ? null : Math.round(num(d.volume)! * 1000)}
+          set={(x) => {
+            d.volume = fmt(x / 1000, 6)
+            update()
+          }}
+        />
       </div>
       <div className="recipe-select">
         <Select
