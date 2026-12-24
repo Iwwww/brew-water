@@ -35,3 +35,15 @@
 ## Ссылки
 
 Все внешние ссылки убраны: [DESIGN.md](DESIGN.md) ссылается на файлы этой папки, а на код — как на `../src/…`. Оригиналы изображений — страницы продавцов (Artofit, Audient, Vanzyst, Broks Tea, Make Noise Pro Audio, Byrd Finds, TeaHaus, HAIYATEA, Payhip, Immagine Italian Paper Shop); точные URL не сохранялись, скачивались подписанными прокси-ссылками `images.openai.com` 2026-12-24.
+
+## Индикаторы (шаг «LCD-свечение»)
+
+- `14-led-4digit-blue.png` — синий 4-разрядный семисегментный индикатор,
+  Wikimedia Commons (File:Seven_segment_display_4_digit_(blue).svg),
+  лицензия: см. страницу файла.
+  Целевой вид включённого разряда: тёмное стекло + светящиеся сегменты.
+- `15-seven-segment-anatomy.svg` — собственная схема модуля (сегменты A–G, точка DP,
+  выводы 1–4). Наш файл, свободно.
+- Цифры набраны шрифтом **DSEG7 Modern** (keshikan.net, OFL-1.1),
+  woff2 в `src/DSEG7Modern-Bold.woff2`, подключён в `src/styles.css`.
+  Свечение намеренно приглушено — «небольшое», как договорились.

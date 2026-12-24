@@ -136,6 +136,7 @@ export function Field({
   unit,
   type,
   cls = '',
+  unitPick,
 }: {
   obj: Raw
   k: string
@@ -149,6 +150,7 @@ export function Field({
   unit?: string
   type?: string
   cls?: string
+  unitPick?: { value: string; options: [string, string][]; set: (v: string) => void }
 }) {
   const bad = !text && !multi && !type && invalid(obj[k], max, min)
   const numeric = !text && !multi && !type
@@ -183,7 +185,22 @@ export function Field({
             value={obj[k] ?? ''}
             onChange={(e) => edit(e.target.value)}
           />
-          {unit && <small id={!bad ? help : undefined}>{unit}</small>}
+          {unitPick ? (
+            <select
+              className="unit-pick"
+              aria-label={'Единицы: ' + label}
+              value={unitPick.value}
+              onChange={(e) => unitPick.set(e.target.value)}
+            >
+              {unitPick.options.map(([v, n]) => (
+                <option key={v} value={v}>
+                  {n}
+                </option>
+              ))}
+            </select>
+          ) : (
+            unit && <small id={!bad ? help : undefined}>{unit}</small>
+          )}
         </span>
       )}
       {bad && (

@@ -77,6 +77,21 @@ export function measurementsOK(raw: Raw, required = false) {
 }
 export function WaterFields({ o, compact = false }: { o: Raw; compact?: boolean }) {
   const w = water(o)
+  const unitPick = (k: string) =>
+    k === 'GH' || k === 'KH'
+      ? {
+          value: o[k + 'Unit'] || 'мг/л',
+          options: [
+            ['мг/л', 'мг/л CaCO₃'],
+            ['°d', '°d' + k],
+          ] as [string, string][],
+          set: (x: string) => {
+            if (w.v[k] != null && o[k]) o[k] = fmt(w.v[k]! / (x === '°d' ? deg : 1), 8)
+            o[k + 'Unit'] = x
+            update()
+          },
+        }
+      : undefined
   const field = (k: string) => (
     <Field
       key={k}
@@ -85,6 +100,7 @@ export function WaterFields({ o, compact = false }: { o: Raw; compact?: boolean 
       label={symbols[k] ?? k}
       max={maxMetric(k)}
       unit={o[k + 'Unit'] === '°d' ? '°d' + k : (units[k] ?? 'мг/л')}
+      unitPick={unitPick(k)}
       change={() => {
         delete o['zero' + k]
         if ((k === 'Mg' || k === 'Ca') && o.zeroGH) {
@@ -101,21 +117,6 @@ export function WaterFields({ o, compact = false }: { o: Raw; compact?: boolean 
       <details open={app.settings.advanced || !compact ? true : undefined}>
         <summary>Все измерения и единицы</summary>
         <div className="grid">
-          {['GH', 'KH'].map((k) => (
-            <Select
-              key={k}
-              label={'Единицы ' + k}
-              value={o[k + 'Unit'] || 'мг/л'}
-              options={[
-                ['мг/л', 'мг/л CaCO₃'],
-                ['°d', '°d' + k],
-              ]}
-              set={(u) => {
-                if (w.v[k] != null && o[k]) o[k] = fmt(w.v[k]! / (u === '°d' ? deg : 1), 8)
-                o[k + 'Unit'] = u
-              }}
-            />
-          ))}
           {['GH', 'Mg', 'Ca', 'Na', 'K', 'Cl', 'SO4', 'HCO3', 'EC', '°C', 'Коэффициент TDS'].map(
             field,
           )}

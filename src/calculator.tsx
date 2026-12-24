@@ -226,24 +226,20 @@ function Targets({ hasResult }: { hasResult: boolean }) {
             <small>мл</small>
           </span>
         </span>
-        <div className="chips">
-          {volumes.map((x) => {
-            const on = Math.round((num(d.volume) ?? -1) * 1000) === x
-            return (
-              <button
-                key={x}
-                aria-pressed={on}
-                className={on ? 'selected' : ''}
-                onClick={() => {
-                  d.volume = fmt(x / 1000, 6)
-                  update()
-                }}
-              >
-                {x >= 1000 ? fmt(x / 1000, 2) + ' л' : x + ' мл'}
-              </button>
-            )
-          })}
-        </div>
+        <Select
+          label="Быстрый объём"
+          value={String(volumes.find((x) => Math.round((num(d.volume) ?? -1) * 1000) === x) ?? '')}
+          options={[
+            ...volumes.map(
+              (x) =>
+                [String(x), x >= 1000 ? fmt(x / 1000, 2) + ' л' : x + ' мл'] as [string, string],
+            ),
+            ['', 'Свой объём'],
+          ]}
+          set={(v) => {
+            if (v) d.volume = fmt(Number(v) / 1000, 6)
+          }}
+        />
       </div>
       <div className="recipe-select">
         <Select
@@ -309,10 +305,6 @@ function Targets({ hasResult }: { hasResult: boolean }) {
         </p>
       )}
       <div className="mixer">{basic.map((k) => <Channel key={k} k={k} edit={edit} />)}</div>
-      <small>
-        Фейдер — грубая настройка, клавиша — шаг 0,1, дисплей — прямой ввод. Пустой канал цель не
-        задаёт.
-      </small>
       <details open={hasExtra || undefined}>
         <summary>
           <SlidersHorizontal /> Дополнительный состав {hasExtra && '· задан'}
@@ -556,7 +548,7 @@ export function Result({ c, history = false }: { c: Calculation; history?: boole
       </div>
       {doses.map(({ b, dose, cap, step, full, rest, fraction, instruction }) => {
         const s = salts[b.i]
-        const drawn = Math.min(full, 3),
+        const drawn = full,
           parts = drawn + (rest > 1e-9 ? 1 : 0) || 1
         return (
           <div className="dose" key={b.id}>
@@ -583,8 +575,7 @@ export function Result({ c, history = false }: { c: Calculation; history?: boole
                     step={step}
                   />
                 ))}
-                {full > drawn && <small>и ещё {full - drawn} полн.</small>}
-              </div>
+                      </div>
               <small>{instruction}</small>
             </div>
           </div>

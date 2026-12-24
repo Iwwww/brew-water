@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 300" font-family="monospace">
+  <rect width="640" height="300" fill="#e8e6da"/>
+  <g transform="translate(30 20)">
+    <rect width="580" height="230" fill="#808080" stroke="#8c1010" stroke-width="6"/>
+    <rect x="26" y="18" width="528" height="150" fill="#571010"/>
+    
+    <g transform="translate(58 28)" fill="#7c1a1a" stroke="#571010" stroke-width="2">
+      <path d="M22 4h56l10 10-10 8H22l-10-8zM14 22l10 8v48l-10 8-8-8V30zM98 22l8 8v48l-8 8-10-8V30zM22 88h56l10 10-10 8H22l-10-8zM14 106l10 8v48l-10 8-8-8v-48zM98 106l8 8v48l-8 8-10-8v-48zM22 92h66l-10 10H32z" transform="scale(.95 .62)"/>
+      <circle cx="104" cy="120" r="6"/>
+    </g>
+    <g transform="translate(186 28)" fill="#7c1a1a" stroke="#571010" stroke-width="2">
+      <path d="M22 4h56l10 10-10 8H22l-10-8zM14 22l10 8v48l-10 8-8-8V30zM98 22l8 8v48l-8 8-10-8V30zM22 88h56l10 10-10 8H22l-10-8zM14 106l10 8v48l-10 8-8-8v-48zM98 106l8 8v48l-8 8-10-8v-48zM22 92h66l-10 10H32z" transform="scale(.95 .62)"/>
+      <circle cx="104" cy="120" r="6"/>
+    </g>
+    <g transform="translate(314 28)" fill="#7c1a1a" stroke="#571010" stroke-width="2">
+      <path d="M22 4h56l10 10-10 8H22l-10-8zM14 22l10 8v48l-10 8-8-8V30zM98 22l8 8v48l-8 8-10-8V30zM22 88h56l10 10-10 8H22l-10-8zM14 106l10 8v48l-10 8-8-8v-48zM98 106l8 8v48l-8 8-10-8v-48zM22 92h66l-10 10H32z" transform="scale(.95 .62)"/>
+      <circle cx="104" cy="120" r="6"/>
+    </g>
+    <g transform="translate(442 28)" fill="#7c1a1a" stroke="#571010" stroke-width="2">
+      <path d="M22 4h56l10 10-10 8H22l-10-8zM14 22l10 8v48l-10 8-8-8V30zM98 22l8 8v48l-8 8-10-8V30zM22 88h56l10 10-10 8H22l-10-8zM14 106l10 8v48l-10 8-8-8v-48zM98 106l8 8v48l-8 8-10-8v-48zM22 92h66l-10 10H32z" transform="scale(.95 .62)"/>
+      <circle cx="104" cy="120" r="6"/>
+    </g>
+    <text x="34" y="206" font-size="26" fill="#3a3a3a">A B C D E F G   DP</text>
+    <text x="460" y="206" font-size="26" fill="#3a3a3a">1 2 3 4</text>
+    <path d="M44 230v40" stroke="#8c1010" stroke-width="6"/><path d="M66 230v40" stroke="#8c1010" stroke-width="6"/><path d="M88 230v40" stroke="#8c1010" stroke-width="6"/><path d="M110 230v40" stroke="#8c1010" stroke-width="6"/><path d="M132 230v40" stroke="#8c1010" stroke-width="6"/><path d="M154 230v40" stroke="#8c1010" stroke-width="6"/><path d="M176 230v40" stroke="#8c1010" stroke-width="6"/><path d="M198 230v40" stroke="#8c1010" stroke-width="6"/>
+    <path d="M472 230v40" stroke="#8c1010" stroke-width="6"/><path d="M498 230v40" stroke="#8c1010" stroke-width="6"/><path d="M524 230v40" stroke="#8c1010" stroke-width="6"/><path d="M550 230v40" stroke="#8c1010" stroke-width="6"/>
+  </g>
+</svg>

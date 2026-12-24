@@ -1,3 +1,9 @@
+@font-face {
+  font-family: 'DSEG7 Modern';
+  src: url('./DSEG7Modern-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-display: swap;
+}
 /* Brew Water — Analog Research Instrument. Дизайн-система: references/DESIGN.md §11 */
 :root {
   --ui: 'Golos Text', 'IBM Plex Sans', system-ui, 'Segoe UI', sans-serif;
@@ -12,11 +18,12 @@
   --muted: #4e5249;
   --rule: #c5c6b9;
   --grid: #dce0d0;
-  --lcd: #b9c1aa;
-  --lcd-ink: #232a20;
+  --lcd: #16211a;
+  --lcd-ink: #b8ecc0;
   --accent: #d6a22a;
   --accent-ink: #6a5103;
   --danger: #a44536;
+  --key-hi: #faf8ef; --key-lo: #c9c6bb; --key-edge: #908e83; --key-ink: #2b2c26;
   --grain: url('./grain.svg');
   color-scheme: light;
   font: 15px/1.5 var(--ui);
@@ -28,7 +35,8 @@
   color-scheme: dark;
   --paper: #1f221e; --panel: #2a2e29; --panel-hi: #343932; --panel-lo: #171a16;
   --ink: #e9e6da; --muted: #a8aca0; --rule: #454a43; --grid: #33382f;
-  --lcd: #1b2a1f; --lcd-ink: #cfe0be; --accent: #e2b451; --accent-ink: #e2b451; --danger: #e07a63;
+  --lcd: #0c1410; --lcd-ink: #c2f0c8; --accent: #e2b451; --accent-ink: #e2b451; --danger: #e07a63;
+  --key-hi: #454a42; --key-lo: #262a25; --key-edge: #5a5f55; --key-ink: #eceadf;
 }
 @media (prefers-color-scheme: dark) {
   :root[data-theme='Системная'] {
@@ -118,6 +126,12 @@ main > header { margin-bottom: 26px; }
 .input, .select { display: flex; align-items: center; position: relative; font-size: 15px; font-weight: 400; }
 .input input:not([type='checkbox'], [type='range']) { flex: 1; width: 0; min-height: 38px; border: 0; background: transparent; }
 .input small { flex-shrink: 0; padding-right: 10px; white-space: nowrap; color: var(--muted); font-size: 12px; }
+.unit-pick {
+  appearance: none; flex-shrink: 0; margin-right: 6px; padding: 3px 2px; border: 0; border-bottom: 1px dotted var(--muted);
+  border-radius: 2px; background: transparent; color: var(--muted); cursor: pointer;
+  font: 500 12px/1 var(--mono); white-space: nowrap; text-align: right;
+}
+.unit-pick:hover, .unit-pick:focus-visible { color: var(--ink); border-bottom-color: var(--ink); }
 .input.num input { font-family: var(--mono); font-size: 15px; }
 select, input:not([type='checkbox'], [type='range']), textarea { width: 100%; padding: 0 11px; box-shadow: inset 0 1px 3px #0000001f; }
 select { appearance: none; padding-right: 32px; cursor: pointer; text-overflow: ellipsis; }
@@ -137,7 +151,21 @@ textarea { min-height: 96px; padding: 9px 11px; resize: vertical; }
   select .favorite-options option { font-weight: 650; }
 }
 .tick { min-height: 40px; cursor: pointer; font-size: 14px; font-weight: 400; }
-.tick input { width: 16px; height: 16px; margin: 0; flex-shrink: 0; accent-color: var(--ink); }
+.tick input { flex-shrink: 0; margin: 0; }
+/* гравированные переключатели вместо нативных (десктоп и мобилу) */
+input[type='checkbox'], input[type='radio'] {
+  appearance: none; width: 18px; height: 18px; margin: 0; flex-shrink: 0; cursor: pointer;
+  border: 1px solid var(--rule); border-radius: 3px; background: var(--paper);
+  box-shadow: inset 0 1px 2px #00000024;
+}
+input[type='radio'] { border-radius: 50%; }
+input[type='checkbox']:checked {
+  border-color: var(--ink);
+  background: var(--ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 6.2l2.8 2.8L10 3' fill='none' stroke='%23f4f1e7' stroke-width='1.9' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat center / 12px;
+}
+input[type='radio']:checked { border-color: var(--ink); background: radial-gradient(var(--paper) 0 3.5px, var(--ink) 4.5px); }
+input[type='date']::-webkit-calendar-picker-indicator,
+input[type='datetime-local']::-webkit-calendar-picker-indicator { opacity: .5; cursor: pointer; }
 summary { min-height: 40px; cursor: pointer; font-weight: 600; list-style: none; }
 summary::-webkit-details-marker { display: none; }
 summary::after { content: ''; width: 6px; height: 6px; margin: 0 4px 4px auto; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); flex-shrink: 0; }
@@ -158,20 +186,42 @@ details[open]:not(.info-help) { margin-bottom: 10px; }
 .measure-list button { width: 100%; justify-content: flex-start; gap: 10px; flex-wrap: wrap; }
 .measure-list small { color: var(--muted); font-weight: 400; }
 
-/* Круглые клавиши (DESIGN.md §11.3) */
+/* Круглые клавиши (DESIGN.md §11.3) — клавиша-«таблетка»: мягкая тень-подушка,
+   подошва-обод под шапкой, шапка с дугой блика, тёмная полка снизу */
 .key {
-  width: 34px; height: 34px; min-height: 34px; padding: 0; border-radius: 50%;
-  border: 1px solid var(--panel-lo); font: 600 15px/1 var(--mono); color: var(--ink);
-  background: linear-gradient(180deg, #f6f3e9, var(--panel-hi) 55%, var(--panel));
-  box-shadow: inset 0 1px 0 #fffdf7, 0 1px 2px #00000033, 0 2px 0 var(--panel-lo);
+  width: 40px; height: 40px; min-height: 40px; padding: 0; border-radius: 50%;
+  border: 1px solid var(--key-edge); font: 700 16px/1 var(--mono); color: var(--key-ink);
+  background:
+    radial-gradient(62% 26% at 50% 8%, #ffffff78, #ffffff00 72%),
+    linear-gradient(180deg, var(--key-hi) 22%, var(--key-lo));
+  box-shadow:
+    0 8px 11px -6px #0000005c, 0 2px 4px -1px #00000030,
+    0 2px 0 -1px var(--key-edge),
+    inset 0 2px 2px -1px #ffffffbf, inset 0 -6px 7px -5px #00000033;
 }
-.key:active { transform: translateY(2px); box-shadow: inset 0 2px 4px #00000045; }
-.key[aria-pressed='true'] { background: linear-gradient(180deg, var(--accent), color-mix(in srgb, var(--accent) 78%, #7f6210)); color: #2b2410; }
+.key:hover { filter: brightness(1.04); }
+/* нажатая — вдавленная: подошва прижата, блик померк, тень легла вовнутрь */
+.key[aria-pressed='true'] {
+  background:
+    radial-gradient(72% 38% at 50% 16%, #ffffff33, #ffffff00 70%),
+    linear-gradient(180deg, color-mix(in srgb, var(--accent) 68%, #57430a), var(--accent));
+  color: #2b2410;
+  box-shadow:
+    0 2px 3px -1px #0000004d, 0 1px 0 -1px var(--key-edge),
+    inset 0 4px 8px -2px #00000054, inset 0 -1px 0 #ffffff59;
+}
+/* :active после aria-pressed — утапливание видно и на нажатой клавише */
+.key:active {
+  transform: translateY(3px);
+  box-shadow:
+    0 1px 2px -1px #00000059, 0 0 0 -1px var(--key-edge),
+    inset 0 4px 7px -2px #0000005c, inset 0 -1px 0 #ffffff4d;
+}
 /* зона нажатия не меньше 44×44 (DESIGN.md §12) */
 @media (hover: none), (max-width: 760px) {
   .key { width: 44px; height: 44px; min-height: 44px; }
-  .chips button, .demo-flag button, .rating .scale-keys button, button[aria-label], summary { min-height: 44px; }
-  button[aria-label] { min-width: 44px; width: auto; }
+  .chips button, .demo-flag button, button[aria-label]:not(.key), summary { min-height: 44px; }
+  button[aria-label]:not(.key) { min-width: 44px; }
   .stepper { flex-wrap: wrap; justify-content: center; }
   .chips button { min-width: 44px; }
 }
@@ -180,12 +230,12 @@ details[open]:not(.info-help) { margin-bottom: 10px; }
 .lcd {
   display: flex; align-items: baseline; gap: 6px; padding: 6px 11px; border-radius: 3px;
   border: 1px solid var(--panel-lo); background: linear-gradient(180deg, color-mix(in srgb, var(--lcd) 74%, #000000), var(--lcd));
-  box-shadow: inset 0 2px 7px #0000005c, 0 1px 0 #ffffff6b; color: var(--lcd-ink);
-  font: 600 clamp(20px, 4.2vw, 29px)/1.2 var(--mono); letter-spacing: .03em;
+  box-shadow: inset 0 2px 7px #0000008c, 0 1px 0 #ffffff6b, 0 0 13px #52e08a26; color: var(--lcd-ink);
+  font: 700 clamp(20px, 4.2vw, 29px)/1 var(--mono); letter-spacing: .04em;
 }
 .lcd small { color: color-mix(in srgb, var(--lcd-ink) 70%, transparent); font: 500 12px/1 var(--mono); letter-spacing: .06em; }
-.lcd input { flex: 1; width: 0; min-height: 0; border: 0; padding: 0; background: transparent; box-shadow: none; color: inherit; font: inherit; text-align: right; }
-.lcd.flat { background: var(--lcd); color: var(--lcd-ink); font: 600 16px/1.2 var(--mono); }
+.lcd input { flex: 1; width: 0; min-height: 0; font-family: 'DSEG7 Modern', var(--mono); text-shadow: 0 0 7px #79f0a266; border: 0; padding: 0; background: transparent; box-shadow: none; color: inherit; font: inherit; text-align: right; }
+.lcd.flat { background: var(--lcd); color: var(--lcd-ink); font: 700 17px/1.4 var(--mono); box-shadow: inset 0 2px 6px #0000008c, 0 0 10px #52e08a22; }
 .chips { margin: 9px 0; }
 .chips button { min-height: 34px; padding-inline: 11px; font: 500 13px/1 var(--mono); }
 .chips button.selected { background: linear-gradient(180deg, color-mix(in srgb, var(--ink) 88%, #fff), var(--ink)); color: var(--paper); border-color: var(--ink); }
