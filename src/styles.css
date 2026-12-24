@@ -285,7 +285,6 @@ details[open]:not(.info-help) { margin-bottom: 10px; }
 
 /* Калькулятор: панель управления и дозировка */
 .columns { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(320px, .85fr); gap: 22px; align-items: start; }
-.columns > aside { position: sticky; top: 80px; max-height: calc(100dvh - 104px); overflow-y: auto; scrollbar-width: thin; }
 .grid, .cards, .stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
 .grid { gap: 0 12px; }
 .grid.triple { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -504,7 +503,6 @@ dialog [role='status'], .toast { padding: 11px 15px; background: var(--ink); col
   .topbar nav { margin-left: auto; }
   .storage-note { display: none; }
   .columns { grid-template-columns: 1fr; }
-  .columns > aside { position: static; max-height: none; overflow: visible; }
 }
 @media (max-width: 760px) {
   main { padding: 18px 14px 96px; }
