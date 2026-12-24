@@ -272,8 +272,6 @@ details[open]:not(.info-help) { margin-bottom: 10px; }
 .channel > b { display: grid; gap: 1px; justify-items: center; font-size: 13px; }
 .channel > b small { font-weight: 400; color: var(--muted); font-size: 11px; }
 .channel .fader { display: flex; gap: 5px; height: 180px; }
-.channel .strip { width: 3px; border-radius: 2px; background: var(--salt, var(--ink)); box-shadow: inset 0 0 0 1px #00000026; }
-.channel .strip.empty { background: repeating-linear-gradient(-45deg, var(--panel-lo) 0 3px, transparent 3px 6px); box-shadow: inset 0 0 0 1px var(--rule); }
 .scale { display: grid; align-content: space-between; justify-items: end; padding: 6px 0; font: 400 10px/1 var(--mono); color: var(--muted); }
 .groove { position: relative; width: 54px; }
 /* тёмный «паз» вместо светлого жёлоба (references/05,06) */
@@ -313,8 +311,8 @@ details[open]:not(.info-help) { margin-bottom: 10px; }
 .channel .lcd { width: 100%; font-size: 16px; padding: 4px 7px; }
 .channel .mode { font: 600 10px/1 var(--mono); letter-spacing: .07em; color: var(--muted); }
 .channel .mode.add { color: var(--accent-ink); }
-.chan-foot { width: 100%; }
-.stepper { display: flex; gap: 6px; justify-content: flex-end; width: 100%; }
+.chan-foot { width: 100%; margin: 4px 0 8px; }
+.stepper { display: flex; gap: 6px; justify-content: flex-end; width: 100%; margin-top: 10px; }
 
 /* Калькулятор: панель управления и дозировка */
 .columns { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(320px, .85fr); gap: 22px; align-items: start; }

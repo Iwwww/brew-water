@@ -107,8 +107,23 @@ const volumes = [250, 500, 750, 1000, 1500, 2000, 3000, 5000]
 function VolSegmented({ value, set }: { value: number | null; set: (x: number) => void }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([])
   const drag = useRef(false)
+  const boxRef = useRef<HTMLDivElement>(null)
   const [lens, setLens] = useState({ left: 0, top: 0, width: 0, height: 0, on: false })
   const idx = value == null ? -1 : volumes.indexOf(value)
+  useEffect(() => {
+    const el = boxRef.current
+    if (!el) return
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault()
+      const base =
+        idx >= 0
+          ? idx
+          : volumes.reduce((b, x, i) => (Math.abs(x - (value ?? 0)) < Math.abs(volumes[b] - (value ?? 0)) ? i : b), 0)
+      set(volumes[Math.min(volumes.length - 1, Math.max(0, base + (e.deltaY > 0 ? -1 : 1)))])
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  }, [idx, value])
   useEffect(() => {
     const measure = () => {
       const el = refs.current[idx],
@@ -137,6 +152,7 @@ function VolSegmented({ value, set }: { value: number | null; set: (x: number) =
   }
   return (
     <div
+      ref={boxRef}
       className="vseg"
       role="radiogroup"
       aria-label="Быстрый объём"
@@ -189,7 +205,6 @@ function Channel({ k, edit }: { k: string; edit: (k: string, v: string) => void 
       </b>
       <span className={'mode' + (add ? ' add' : '')}>{add ? 'Добавить' : 'Итог'}</span>
       <div className="fader">
-        <span className={'strip' + (v == null ? ' empty' : '')} aria-hidden="true" />
         <div className="scale" aria-hidden="true">
           {[1, 0.75, 0.5, 0.25, 0].map((r) => (
             <span key={r}>{fmt(max * r, 1)}</span>
