@@ -3,7 +3,6 @@ import {
   FlaskConical,
   Copy,
   Bookmark,
-  RotateCcw,
   NotebookPen,
   Info,
   CheckCircle2,
@@ -11,7 +10,8 @@ import {
   SlidersHorizontal,
   Eraser,
 } from 'lucide-react'
-import { app, update, fmt, local, toggle, copy, Tick, Field, Select, Pick } from './ui'
+import { app, update, fmt, local, toggle, copy, Tick, Field, Lcd, Select, Pick } from './ui'
+import { Syringe } from './syringe'
 import {
   basic,
   keys,
@@ -98,58 +98,92 @@ function Volume() {
     </article>
   )
 }
-const volumes = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 5]
+const volumes = [250, 500, 750, 1000, 1500, 2000, 3000, 5000]
+const channelName: Raw = { Mg: 'Магний', Ca: 'Кальций', KH: 'Щёлочность' }
+const channelColor: Raw = { Mg: salts[0].color, Ca: salts[1].color, KH: salts[2].color }
+function Channel({ k, edit }: { k: string; edit: (k: string, v: string) => void }) {
+  const d = app.draft,
+    max = limit(k),
+    v = num(d.targets[k]),
+    add = water(d.raw).v[k] == null || d.add.includes(k),
+    step = 0.1
+  const nudge = (x: number) =>
+    edit(k, String(Math.round(Math.min(max, Math.max(0, (v ?? 0) + x)) * 10) / 10))
+  return (
+    <div className="channel" style={{ '--salt': channelColor[k] } as React.CSSProperties}>
+      <b>
+        {symbols[k]}
+        <small>{channelName[k]}</small>
+      </b>
+      <span className={'mode' + (add ? ' add' : '')}>{add ? 'Добавить' : 'Итог'}</span>
+      <div className="fader">
+        <span className={'strip' + (v == null ? ' empty' : '')} aria-hidden="true" />
+        <div className="scale" aria-hidden="true">
+          {[1, 0.75, 0.5, 0.25, 0].map((r) => (
+            <span key={r}>{fmt(max * r, 1)}</span>
+          ))}
+        </div>
+        <div className="groove">
+          <input
+            type="range"
+            aria-label={symbols[k] + ' фейдер'}
+            min="0"
+            max={max}
+            step={step}
+            value={v ?? 0}
+            onChange={(e) => edit(k, e.target.value)}
+          />
+        </div>
+      </div>
+      <Lcd
+        obj={d.targets}
+        k={k}
+        label={'Значение ' + symbols[k]}
+        unit={k === 'KH' ? 'CaCO₃' : 'мг/л'}
+        max={max}
+        change={(x) => edit(k, x)}
+      />
+      <div className="stepper">
+        <button className="key" aria-label={symbols[k] + ' минус'} onClick={() => nudge(-step)}>
+          −
+        </button>
+        <button className="key" aria-label={symbols[k] + ' плюс'} onClick={() => nudge(step)}>
+          +
+        </button>
+        <button
+          className="key"
+          aria-label={'Очистить цель ' + symbols[k]}
+          title="Очистить цель"
+          onClick={() => edit(k, '')}
+        >
+          ×
+        </button>
+      </div>
+    </div>
+  )
+}
+// Свёрнутая карточка показывает, что известно об источнике (DESIGN.md §3.6)
+function readout() {
+  const d = app.draft,
+    v = water(d.raw).v,
+    known = ['TDS', 'GH', 'KH', 'pH'].filter((k) => v[k] != null)
+  if (!known.length) return d.raw.when ? 'замер загружен' : 'замеров нет'
+  return (
+    known.map((k) => (symbols[k] || k) + ' ' + fmt(v[k], 1)).join(' · ') +
+    (d.raw.when ? ' · ' + local(d.raw.when) : '')
+  )
+}
 function Targets({ hasResult }: { hasResult: boolean }) {
   const d = app.draft,
     w = water(d.raw),
     list = collection(),
-    [alt] = useState<Raw>({}),
-    [customVolume, setCustomVolume] = useState(() => !volumes.includes(num(d.volume) ?? -1))
+    [alt] = useState<Raw>({})
   const edit = (k: string, v: string) => {
     d.profile = ''
     d.targets[k] = v
     if (k === 'KH') delete alt.HCO3
     delete alt[k]
     update()
-  }
-  function slider(k: string) {
-    const i = basic.indexOf(k),
-      v = num(d.targets[k])
-    return (
-      <div className="slider" key={k}>
-        <div className="row">
-          <b>
-            <em>{symbols[k]}</em> {['Магний', 'Кальций', 'Щёлочность'][i]}
-          </b>
-          <small>
-            {w.v[k] == null || d.add.includes(k) ? 'Добавить' : 'Итог'} · мг/л
-            {k === 'KH' ? ' CaCO₃' : ''}
-          </small>
-        </div>
-        <div className="row">
-          <input
-            aria-label={symbols[k] + ' ползунок'}
-            type="range"
-            min="0"
-            max={limit(k)}
-            step=".1"
-            value={v ?? 0}
-            style={{ '--fill': ((v ?? 0) * 100) / limit(k) + '%' } as React.CSSProperties}
-            onChange={(e) => edit(k, e.target.value)}
-          />
-          <Field
-            obj={d.targets}
-            k={k}
-            label={symbols[k]}
-            max={limit(k)}
-            change={(x) => edit(k, x)}
-          />
-          <button aria-label={'Сбросить ' + k} onClick={() => edit(k, '')}>
-            <RotateCcw />
-          </button>
-        </div>
-      </div>
-    )
   }
   const hasGH = !!d.targets.GH?.trim()
   const hasExtra = ['Na', 'K', 'Cl', 'SO4', 'GH'].some((k) => d.targets[k]?.trim())
@@ -160,9 +194,8 @@ function Targets({ hasResult }: { hasResult: boolean }) {
   )
   return (
     <article className="targets">
-      <h2>Какую воду получить?</h2>
       <div className="row">
-        <b>Итоговый объём воды, л</b>
+        <h2>Панель управления</h2>
         <a
           href="#water"
           onClick={(e) => {
@@ -177,36 +210,44 @@ function Targets({ hasResult }: { hasResult: boolean }) {
         </a>
       </div>
       <div className="volume">
-        <Select
-          label="Объём"
-          value={
-            customVolume || !volumes.includes(num(d.volume) ?? -1)
-              ? 'custom'
-              : String(num(d.volume))
-          }
-          options={[
-            ...volumes.map((v) => [String(v), fmt(v, 2) + ' л']),
-            ['custom', 'Свой объём…'],
-          ]}
-          set={(v) => {
-            setCustomVolume(v === 'custom')
-            if (v !== 'custom') d.volume = fmt(Number(v), 2)
-          }}
-        />
-        {(customVolume || !volumes.includes(num(d.volume) ?? -1)) && (
-          <Field
-            obj={d as unknown as Raw}
-            k="volume"
-            label="Свой объём"
-            unit="л"
-            min={0.001}
-            max={100}
-          />
-        )}
+        <span className="field">
+          <b>Объём готовой воды</b>
+          <span className="lcd big">
+            <input
+              aria-label="Объём готовой воды"
+              inputMode="decimal"
+              value={num(d.volume) == null ? '' : String(Math.round(num(d.volume)! * 1000))}
+              onChange={(e) => {
+                const x = num(e.target.value, 100000, 0)
+                d.volume = x == null ? e.target.value : fmt(x / 1000, 6)
+                update()
+              }}
+            />
+            <small>мл</small>
+          </span>
+        </span>
+        <div className="chips">
+          {volumes.map((x) => {
+            const on = Math.round((num(d.volume) ?? -1) * 1000) === x
+            return (
+              <button
+                key={x}
+                aria-pressed={on}
+                className={on ? 'selected' : ''}
+                onClick={() => {
+                  d.volume = fmt(x / 1000, 6)
+                  update()
+                }}
+              >
+                {x >= 1000 ? fmt(x / 1000, 2) + ' л' : x + ' мл'}
+              </button>
+            )
+          })}
+        </div>
       </div>
       <div className="recipe-select">
         <Select
-          label="Рецепт"
+          label="Профиль воды"
           value={matchingRecipes.length === 1 ? matchingRecipes[0].id : ''}
           favorites={app.favorites}
           options={[
@@ -246,8 +287,8 @@ function Targets({ hasResult }: { hasResult: boolean }) {
           </details>
         )}
         <button
-          aria-label="Очистить цели"
-          title="Очистить цели"
+          aria-label="Сбросить цели"
+          title="Сбросить цели"
           onClick={() => {
             d.targets = {}
             d.add = []
@@ -267,10 +308,14 @@ function Targets({ hasResult }: { hasResult: boolean }) {
           Справочно · pH {d.targets.pH || '—'} · TDS {d.targets.TDS || '—'} ppm
         </p>
       )}
-      {basic.map(slider)}
+      <div className="mixer">{basic.map((k) => <Channel key={k} k={k} edit={edit} />)}</div>
+      <small>
+        Фейдер — грубая настройка, клавиша — шаг 0,1, дисплей — прямой ввод. Пустой канал цель не
+        задаёт.
+      </small>
       <details open={hasExtra || undefined}>
         <summary>
-          <SlidersHorizontal /> Дополнительные цели {hasExtra && '· заданы'}
+          <SlidersHorizontal /> Дополнительный состав {hasExtra && '· задан'}
         </summary>
         <div className="grid">
           {['Na', 'K', 'Cl', 'SO4', 'GH'].map((k) => (
@@ -339,28 +384,7 @@ function Targets({ hasResult }: { hasResult: boolean }) {
     </article>
   )
 }
-function Syringe({ fraction, color }: { fraction: number; color: string }) {
-  return (
-    <svg className="syringe" viewBox="0 0 128 25" aria-hidden="true">
-      <g stroke="currentColor" strokeWidth="1.25" fill="none" strokeLinecap="round">
-        <path d="M1 12h16m-6-2h6v4h-6zM17 5h84v14H17zM101 2v20m1-12h20v4h-20m21-10v16" />
-        <rect
-          x="18"
-          y="6"
-          width={82 * fraction}
-          height="12"
-          fill={color}
-          fillOpacity=".63"
-          stroke="none"
-        />
-        {Array.from({ length: 19 }, (_, i) => (
-          <path key={i} d={'M' + (21.3 + i * 4.1) + ' 5v' + ((i + 1) % 5 ? 4 : 8)} />
-        ))}
-      </g>
-    </svg>
-  )
-}
-export function Composition({ c }: { c: Calculation }) {
+function Composition({ c }: { c: Calculation }) {
   const { result: r, targets, draft } = c
   const shown = ['GH', 'KH', ...keys.slice(0, 7)].filter(
     (k) => k === 'GH' || k === 'KH' || r.added[k] !== 0 || targets[k] != null,
@@ -480,7 +504,16 @@ export function Result({ c, history = false }: { c: Calculation; history?: boole
             ' мл' +
             (tool.rest > 1e-8 ? ' + ' + fmt(tool.rest, 6) + ' мл' : '')
           : tool.marks + ' дел. × ' + fmt(num(b.step), 6) + ' мл'
-      return { b, dose, fraction: tool.rest / cap || (dose ? 1 : 0), instruction }
+      return {
+        b,
+        dose,
+        cap,
+        step: num(b.step)!,
+        full: tool.full,
+        rest: tool.rest,
+        fraction: tool.rest / cap || (dose ? 1 : 0),
+        instruction,
+      }
     })
     .filter(({ dose }) => dose > 0)
   const mix =
@@ -521,8 +554,10 @@ export function Result({ c, history = false }: { c: Calculation; history?: boole
         <Droplet />
         {mix}
       </div>
-      {doses.map(({ b, dose, fraction, instruction }) => {
+      {doses.map(({ b, dose, cap, step, full, rest, fraction, instruction }) => {
         const s = salts[b.i]
+        const drawn = Math.min(full, 3),
+          parts = drawn + (rest > 1e-9 ? 1 : 0) || 1
         return (
           <div className="dose" key={b.id}>
             <BottleIcon i={b.i} />
@@ -535,11 +570,22 @@ export function Result({ c, history = false }: { c: Calculation; history?: boole
                   {fmt(dose, d.exact ? 7 : 5, 1)} <small>мл</small>
                 </strong>
               </div>
-              <small>{fmt(b.gl, 4)} мг соли/мл</small>
-              <div className="row">
-                <small>{instruction}</small>
-                <Syringe fraction={fraction} color={s.color} />
+              <small>
+                {s.label} · {fmt(b.gl, 4)} мг соли/мл · шаг шприца {fmt(step, 6)} мл
+              </small>
+              <div className="syringes">
+                {Array.from({ length: parts }, (_, i) => (
+                  <Syringe
+                    key={i}
+                    fraction={i < drawn ? 1 : rest > 1e-9 ? rest / cap : fraction}
+                    color={s.color}
+                    cap={cap}
+                    step={step}
+                  />
+                ))}
+                {full > drawn && <small>и ещё {full - drawn} полн.</small>}
               </div>
+              <small>{instruction}</small>
             </div>
           </div>
         )
@@ -591,7 +637,11 @@ export function Result({ c, history = false }: { c: Calculation; history?: boole
       {!history && (
         <>
           <footer className="result-actions">
-            <button className="primary" onClick={() => fromCalc(c)}>
+            <button className="primary" onClick={() => record(c)}>
+              <NotebookPen />
+              Записать дегустацию
+            </button>
+            <button onClick={() => fromCalc(c)}>
               <Bookmark />
               Сохранить цели как рецепт
             </button>
@@ -610,13 +660,6 @@ export function Result({ c, history = false }: { c: Calculation; history?: boole
                 <Copy />
               </button>
             )}
-            <button
-              aria-label="Записать дегустацию"
-              title="Записать дегустацию"
-              onClick={() => record(c)}
-            >
-              <NotebookPen />
-            </button>
           </footer>
         </>
       )}
@@ -671,6 +714,7 @@ export function Calculator() {
           <details id="water" className="drawer">
             <summary>
               Исходная вода · {app.draft.source}
+              <small className="readout">{readout()}</small>
               <SaveMeasure />
               <LoadHistory />
               <ClearFields />

@@ -18,6 +18,7 @@ import {
   Pick,
   Chips,
 } from './ui'
+import { Syringe } from './syringe'
 export function BottleIcon({ i }: { i: number }) {
   const s = salts[i]
   return (
@@ -101,6 +102,15 @@ export function Tools() {
         ))}
       </div>
       <Chips obj={s} k="step" options={[0.05, 0.1, 0.2]} unit=" мл" />
+      {/* Схема шприца показывает выбранную градуировку (DESIGN.md §8) */}
+      {validTool(num(s.cap) ?? 0, num(s.step) ?? 0) && (
+        <div className="tool-preview">
+          <Syringe fraction={1} color="var(--ink)" cap={num(s.cap)!} step={num(s.step)!} />
+          <small>
+            {fmt(num(s.step), 4)} мл на штрих · {fmt(num(s.cap), 4)} мл до упора
+          </small>
+        </div>
+      )}
       {!validTool(num(s.cap) ?? 0, num(s.step) ?? 0) && (
         <p className="bad">
           Укажите положительную вместимость и цену деления. Вместимость должна делиться на цену

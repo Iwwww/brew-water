@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { Star, Heart, BookOpen } from 'lucide-react'
+import { Star } from 'lucide-react'
 import {
   app,
   save,
   open,
+  close,
   go,
   update,
   say,
@@ -229,20 +230,262 @@ export function Bars({ data, add = [] }: { data: Values; add?: string[] }) {
     </div>
   )
 }
+const sections: [string, string][] = [['', 'Все'], ['mine', 'Личные'], ['fav', 'Избранное'], ['arch', 'Архив']]
+const ghOf = (p: Recipe | Profile) =>
+  p.targets.GH ?? (p.targets.Mg != null && p.targets.Ca != null ? gh(p.targets.Mg, p.targets.Ca) : null)
+
+// Одна общая шкала на показатель, чтобы разница читалась без мысленного сравнения (DESIGN.md §4.4)
+export function CompareProfiles({ list }: { list: (Recipe | Profile)[] }) {
+  const shown = basic.includes('KH') ? [...basic, 'GH'] : basic
+  const extra = ['Na', 'K', 'Cl', 'SO4', 'TDS', 'pH'].filter((k) =>
+    list.some((p) => p.targets[k] != null),
+  )
+  return (
+    <>
+      <div className="compare-grid">
+        {shown.map((k) => {
+          const val = (p: Recipe | Profile) => (k === 'GH' ? ghOf(p) : p.targets[k])
+          const mx = Math.max(1, ...list.map((p) => val(p) ?? 0))
+          return (
+            <div className="compare-row" key={k}>
+              <b>{symbols[k] || k}</b>
+              <div>
+                {list.map((p) => {
+                  const v = val(p)
+                  return (
+                    <div className="compare-bar" key={p.id} title={p.name}>
+                      <span>{p.name}</span>
+                      <i style={{ width: ((v ?? 0) / mx) * 100 + '%' }} />
+                      <small>{fmt(v)}</small>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          )
+        })}
+      </div>
+      <small>
+        Шкала подбирается под каждый показатель · KH и GH в пересчёте на CaCO₃. Прочерк — показатель не задан.
+      </small>
+      {!!extra.length && (
+        <table className="metrics">
+          <thead>
+            <tr>
+              <th>Показатель</th>
+              {list.map((p) => (
+                <th key={p.id}>{p.name}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {extra.map((k) => (
+              <tr key={k}>
+                <th scope="row">{symbols[k] || k}</th>
+                {list.map((p) => (
+                  <td key={p.id}>{fmt(p.targets[k])}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </>
+  )
+}
+function RecipeDetails(p: Recipe | Profile) {
+  const mine = 'created' in p,
+    star = app.favorites.includes(p.id),
+    form = 'formula' in p ? p.formula : null,
+    ids = available(app).map((b) => b.i),
+    missing = form?.grams.filter(([i]) => !ids.includes(i)).map(([i]) => salts[i].label) ?? [],
+    rows: [string, number | null | undefined, string][] = [
+      ['Mg²⁺', p.targets.Mg, 'мг/л'],
+      ['Ca²⁺', p.targets.Ca, 'мг/л'],
+      ['KH', p.targets.KH, 'мг/л CaCO₃'],
+      ['GH', ghOf(p), 'мг/л CaCO₃'],
+      ...['Na', 'K', 'Cl', 'SO4'].map(
+        (k) => [symbols[k], p.targets[k], 'мг/л'] as [string, number | null | undefined, string],
+      ),
+      ['TDS', p.targets.TDS, 'ppm (справочно)'],
+      ['pH', p.targets.pH, ' (справочно)'],
+    ]
+  open(p.name, <>
+    {p.aim && <p className="lede">{p.aim}</p>}
+    <Bars data={p.targets} add={mine ? p.add : []} />
+    <table className="metrics">
+      <tbody>
+        {rows
+          .filter(([, v]) => v != null)
+          .map(([k, v, unit]) => (
+            <tr key={k}>
+              <th scope="row">{k}</th>
+              <td>{fmt(v)}</td>
+              <td className="unit">{unit}</td>
+            </tr>
+          ))}
+      </tbody>
+    </table>
+    <p className="muted">
+      {p.origin}
+      {mine ? ' · изменён ' + local(p.updated) : ''}
+      {p.group ? ' · ' + p.group : ''}
+    </p>
+    {'prefs' in p && !!p.prefs.length && (
+      <p>Предпочтительные соли: {p.prefs.map((i: number) => salts[i].label).join(', ')}</p>
+    )}
+    {p.note && <p className="note">{p.note}</p>}
+    {p.url.startsWith('https://') && (
+      <a href={p.url} rel="noreferrer" target="_blank">
+        Первоисточник ↗
+      </a>
+    )}
+    {form && (
+      <p>
+        Оригинальная рецептура: {fmt(form.litres, 4)} л × {form.dilution} ·{' '}
+        {form.grams.map(([i, h, g]) => formula(i, h) + ' ' + fmt(g, 5) + ' г').join(', ')}
+      </p>
+    )}
+    {form && (
+      <>
+        <p className="muted">
+          Полный состав из граммовок:{' '}
+          {Object.entries(fullProfile(p as Profile))
+            .map(([k, v]) => symbols[k] + ' ' + fmt(v))
+            .join(' · ')}{' '}
+          мг/л
+        </p>
+        {missing.length ? (
+          <p className="bad">Нужны растворы: {missing.join(', ')}. При адаптации могут измениться Na, K, Cl и SO₄.</p>
+        ) : (
+          <button onClick={() => apply(p, true)}>
+            {form.grams.some(([i]) => available(app).some((b) => b.i === i && b.status === 'Демо'))
+              ? 'Рассчитать полный состав с демо-растворами'
+              : 'Рассчитать полный состав'}
+          </button>
+        )}
+      </>
+    )}
+    <footer>
+      {!('archived' in p && p.archived) && (
+        <button className="primary" onClick={() => apply(p)}>
+          {mine ? 'Применить рецепт' : 'Применить базовый профиль'}
+        </button>
+      )}
+      <button onClick={() => recipe(p.targets, [], p.name, p)}>
+        {mine ? 'Изменить' : 'Скопировать в личные'}
+      </button>
+      <button
+        onClick={() => {
+          app.favorites = toggle(app.favorites, p.id)
+          update()
+          close()
+        }}
+      >
+        <Star fill={star ? 'currentColor' : 'none'} />
+        {star ? 'Убрать из избранного' : 'В избранное'}
+      </button>
+      {mine && (
+        <button
+          onClick={() => {
+            if (confirm((p as Recipe).archived ? 'Восстановить?' : 'Перенести в архив?')) {
+              ;(p as Recipe).archived = !(p as Recipe).archived
+              update()
+              close()
+            }
+          }}
+        >
+          {(p as Recipe).archived ? 'Вернуть из архива' : 'В архив'}
+        </button>
+      )}
+      {mine && (p as Recipe).archived && (
+        <button
+          className="bad"
+          onClick={() => {
+            if (confirm('Удалить рецепт?')) {
+              app.recipes = app.recipes.filter((x) => x.id !== p.id)
+              update()
+              close()
+            }
+          }}
+        >
+          Удалить из архива
+        </button>
+      )}
+    </footer>
+  </>)
+}
+function Row({
+  p,
+  pick,
+  choose,
+}: {
+  p: Recipe | Profile
+  pick: string[]
+  choose: (x: string[]) => void
+}) {
+  const star = app.favorites.includes(p.id)
+  return (
+    <tr>
+      <th scope="row">
+        <label className="tick">
+          <input
+            type="checkbox"
+            checked={pick.includes(p.id)}
+            aria-label={'Отметить ' + p.name}
+            onChange={() => choose(toggle(pick, p.id))}
+          />
+        </label>
+        <button className="text name" onClick={() => RecipeDetails(p)}>
+          {p.name}
+        </button>
+        <small className="who">
+          {p.group || 'вид не указан'} · {p.origin}
+          {'created' in p ? ' · ' + local(p.created) : ''}
+        </small>
+      </th>
+      <td className="num">{fmt(p.targets.Mg)}</td>
+      <td className="num">{fmt(p.targets.Ca)}</td>
+      <td className="num">{fmt(p.targets.KH)}</td>
+      <td className="num" data-hide>{fmt(ghOf(p))}</td>
+      <td data-hide>
+        <button
+          className="key"
+          aria-pressed={star}
+          aria-label={'Избранное: ' + p.name}
+          onClick={() => {
+            app.favorites = toggle(app.favorites, p.id)
+            update()
+          }}
+        >
+          <Star fill={star ? 'currentColor' : 'none'} />
+        </button>
+      </td>
+      <td data-hide>
+        {!('archived' in p && p.archived) && (
+          <button onClick={() => apply(p)}>
+            Применить
+          </button>
+        )}
+      </td>
+    </tr>
+  )
+}
 export function Recipes() {
-  const [f] = useState<Raw>({}),
+  const [f] = useState<Raw>({ section: '' }),
     all = [...profiles, ...app.recipes],
-    bottles = available(app),
-    ids = bottles.map((b) => b.i)
+    [pick, choose] = useState<string[]>([])
   const list = all.filter((p) => {
     const t = p.targets,
-      g = t.GH ?? (t.Mg != null && t.Ca != null ? gh(t.Mg, t.Ca) : null)
+      g = ghOf(p),
+      archived = 'archived' in p && p.archived
     return (
       (!f.q || (p.name + p.group + p.aim).toLowerCase().includes(f.q.toLowerCase())) &&
       (!f.group || p.group === f.group) &&
       (!f.origin || p.origin === f.origin) &&
-      (!f.fav || app.favorites.includes(p.id)) &&
-      Boolean(f.archive) === ('archived' in p && p.archived) &&
+      (f.section === 'arch' ? archived : !archived) &&
+      (f.section !== 'mine' || 'created' in p) &&
+      (f.section !== 'fav' || app.favorites.includes(p.id)) &&
       [g, t.KH, t.TDS, t.pH].every((v, i) => {
         const k = ['GH', 'KH', 'TDS', 'pH'][i]
         return (
@@ -257,205 +500,114 @@ export function Recipes() {
     list.sort((a, b) =>
       ('created' in b ? b.created : '').localeCompare('created' in a ? a.created : ''),
     )
+  const chosen = list.filter((p) => pick.includes(p.id))
+  const reset = () => {
+    for (const key of Object.keys(f)) delete f[key]
+    f.section = ''
+    update()
+  }
   return (
     <>
-      <article>
-        <div className="grid triple">
-          <Field obj={f} k="q" label="Поиск" placeholder="Название или тег" text />
-          <Pick
-            obj={f}
-            k="group"
-            label="Вид чая"
-            options={[['', 'Все виды'], ...new Set(all.map((x) => x.group).filter(Boolean))]}
-          />
+      <div className="catalog-bar">
+        <div className="grow">
+          <Field obj={f} k="q" label="Поиск" placeholder="Название, вид чая или комментарий" text />
         </div>
-        <details>
-          <summary>Фильтры и сортировка</summary>
+        <Pick
+          obj={f}
+          k="group"
+          label="Вид чая"
+          options={[['', 'Все виды'], ...new Set(all.map((x) => x.group).filter(Boolean))]}
+        />
+        <button className="primary" onClick={() => recipe({})}>
+          Создать рецепт
+        </button>
+      </div>
+      <div className="chips">
+        {sections.map(([k, n]) => (
+          <button
+            key={k}
+            aria-pressed={f.section === k}
+            className={f.section === k ? 'selected' : ''}
+            onClick={() => {
+              f.section = k
+              update()
+            }}
+          >
+            {n}
+          </button>
+        ))}
+      </div>
+      <details className="filters">
+        <summary>Фильтры и сортировка</summary>
+        <div className="grid triple">
           <Pick
             obj={f}
             k="origin"
             label="Происхождение"
             options={[['', 'Все рецепты'], ...new Set(all.map((x) => x.origin))]}
           />
-          <div className="actions">
-            <Tick value={f.fav} set={(v) => (f.fav = v ? '1' : '')}>
-              <Heart />
-              Избранное
-            </Tick>
-            <Tick value={f.archive} set={(v) => (f.archive = v ? '1' : '')}>
-              Архив
-            </Tick>
-          </div>
-          <p>Диапазоны</p>
-          <div className="grid">
-            {['GH', 'KH', 'TDS', 'pH'].flatMap((k) =>
-              ['min', 'max'].map((m, i) => (
-                <Field
-                  key={k + m}
-                  obj={f}
-                  k={k + m}
-                  label={
-                    k +
-                    (i ? ' до' : ' от') +
-                    (k === 'TDS' ? ' ppm' : k === 'pH' ? '' : ' мг/л CaCO₃')
-                  }
-                />
-              )),
-            )}
-            <Pick
-              obj={f}
-              k="order"
-              options={[['', 'Как в каталоге'], 'По названию', 'По дате']}
-              label="Порядок"
-            />
-          </div>
-        </details>
-        <button onClick={() => recipe({})}>Создать рецепт</button>
-      </article>
+          <Pick
+            obj={f}
+            k="order"
+            options={[['', 'Как в каталоге'], 'По названию', 'По дате']}
+            label="Порядок"
+          />
+          {['GH', 'KH', 'TDS', 'pH'].flatMap((k) =>
+            ['min', 'max'].map((m, i) => (
+              <Field
+                key={k + m}
+                obj={f}
+                k={k + m}
+                label={k + (i ? ' до' : ' от') + (k === 'TDS' ? ' ppm' : k === 'pH' ? '' : ' мг/л CaCO₃')}
+              />
+            )),
+          )}
+        </div>
+        <button className="text" onClick={reset}>
+          Сбросить фильтры
+        </button>
+      </details>
       {!list.length && (
-        <article>
+        <article className="sheet">
           <p>
-            {f.archive && !app.recipes.some((p) => p.archived)
+            {f.section === 'arch' && !app.recipes.some((p) => p.archived)
               ? 'В архиве пока нет рецептов.'
               : 'Нет рецептов по выбранным фильтрам.'}
           </p>
-          <button
-            onClick={() => {
-              for (const key of Object.keys(f)) delete f[key]
-              update()
-            }}
-          >
-            Сбросить фильтры
-          </button>
+          <button onClick={reset}>Сбросить фильтры</button>
         </article>
       )}
-      <section className="recipe-cards">
-        {list.map((p) => {
-          const personal = 'created' in p,
-            star = app.favorites.includes(p.id),
-            form = 'formula' in p ? p.formula : null
-          const missing = form?.grams.filter(([i]) => !ids.includes(i)).map(([i]) => salts[i].label)
-          return (
-            <article key={p.id}>
-              <div className="row">
-                <span className="tag">{p.origin}</span>
-                <button
-                  aria-label={'Избранное: ' + p.name}
-                  aria-pressed={star}
-                  onClick={() => {
-                    app.favorites = toggle(app.favorites, p.id)
-                    update()
-                  }}
-                >
-                  <Star fill={star ? 'currentColor' : 'none'} />
-                </button>
-              </div>
-              <h2>{p.name}</h2>
-              <small>
-                {p.group} {personal && ' · ' + local(p.created)}
-              </small>
-              <p>{p.aim}</p>
-              <Bars data={p.targets} add={personal ? p.add : []} />
-              <small>мг/л · KH по CaCO₃</small>
-              {personal && <p>
-                {Object.entries(p.targets)
-                  .filter(([k, v]) => v != null && !basic.includes(k))
-                  .map(
-                    ([k, v]) =>
-                      (symbols[k] || k) +
-                      (personal && p.add.includes(k) ? ' +' : ' ') +
-                      fmt(v) +
-                      (['KH', 'GH'].includes(k)
-                        ? ' мг/л CaCO₃'
-                        : k === 'pH'
-                          ? ''
-                          : k === 'TDS'
-                            ? ' ppm'
-                            : ' мг/л'),
-                  )
-                  .join(' · ')}
-              </p>}
-              <details>
-                <summary>Состав и происхождение</summary>
-                <p>{p.note}</p>
-                {p.url.startsWith('https://') && (
-                  <a href={p.url} rel="noreferrer" target="_blank">
-                    Открыть источник ↗
-                  </a>
-                )}
-                {form && (
-                  <>
-                    <p>
-                      {fmt(form.litres, 4)} л × {form.dilution} ·{' '}
-                      {form.grams
-                        .map(([i, h, g]) => formula(i, h) + ' ' + fmt(g, 5) + ' г')
-                        .join(', ')}
-                    </p>
-                    <p>
-                      {Object.entries(fullProfile(p as Profile))
-                        .map(([k, v]) => symbols[k] + ' ' + fmt(v))
-                        .join(' · ')}{' '}
-                      мг/л
-                    </p>
-                    {missing?.length ? (
-                      <small>
-                        Нужны растворы {missing.join(', ')}. При адаптации могут измениться Na, K,
-                        Cl и SO₄.
-                      </small>
-                    ) : (
-                      <button onClick={() => apply(p, true)}>
-                        {form.grams.some(([i]) =>
-                          bottles.some((b) => b.i === i && b.status === 'Демо'),
-                        )
-                          ? 'Рассчитать полный состав с демо-растворами'
-                          : 'Рассчитать полный состав'}
-                      </button>
-                    )}
-                  </>
-                )}
-                {personal && <small>Изменён {local(p.updated)}</small>}
-              </details>
-              <footer>
-                {!f.archive && (
-                  <button className="primary" onClick={() => apply(p)}>
-                    {personal ? 'Применить рецепт' : 'Применить базовый профиль'}
-                  </button>
-                )}
-                <button onClick={() => recipe(p.targets, [], p.name, p)}>
-                  <BookOpen />
-                  {personal ? 'Изменить' : 'Скопировать в личные'}
-                </button>
-                {personal && (
-                  <>
-                    <button
-                      onClick={() => {
-                        if (confirm(p.archived ? 'Восстановить?' : 'Перенести в архив?')) {
-                          p.archived = !p.archived
-                          update()
-                        }
-                      }}
-                    >
-                      {p.archived ? 'Вернуть' : 'В архив'}
-                    </button>
-                    {p.archived && (
-                      <button
-                        onClick={() => {
-                          if (confirm('Удалить рецепт?')) {
-                            app.recipes = app.recipes.filter((x) => x.id !== p.id)
-                            update()
-                          }
-                        }}
-                      >
-                        Удалить
-                      </button>
-                    )}
-                  </>
-                )}
-              </footer>
-            </article>
-          )
-        })}
-      </section>
+      {!!list.length && (
+        <div className="table-wrap">
+        <table className="catalog">
+          <caption className="sr-only">Каталог минеральных профилей</caption>
+          <thead>
+            <tr>
+              <th>Рецепт</th>
+              <th>Mg, мг/л</th>
+              <th>Ca, мг/л</th>
+              <th>KH, CaCO₃</th>
+              <th data-hide>GH, CaCO₃</th>
+              <th data-hide>Избранное</th>
+              <th data-hide>Действие</th>
+            </tr>
+          </thead>
+          <tbody>
+            {list.map((p) => (
+              <Row key={p.id} p={p} pick={pick} choose={choose} />
+            ))}
+          </tbody>
+        </table>
+        </div>
+      )}
+      {chosen.length > 1 && (
+        <button
+          className="primary full"
+          onClick={() => open('Сравнение рецептов', <CompareProfiles list={chosen} />)}
+        >
+          Сравнить рецепты ({chosen.length})
+        </button>
+      )}
     </>
   )
 }

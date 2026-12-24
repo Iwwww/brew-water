@@ -32,7 +32,7 @@ import { fromCalc, Bars } from './recipes'
 import { BottleInfo } from './stocks'
 import { Result } from './calculator'
 import { report } from './report'
-import { axes, Rating, Radar, TasteChart, TastePreview, TasteTable } from './taste'
+import { axes, Rating, Radar, TasteChart, TastePreview } from './taste'
 const categories = [
   'Зелёный',
   'Белый',
@@ -67,12 +67,13 @@ function Note({ e }: { e: Experiment }) {
       <Field
         obj={o}
         k="Комментарий"
-        label="Комментарий"
+        label="Наблюдения"
+        cls="notes"
         placeholder="Что понравилось? Что изменить в следующий раз?"
         multi
       />
       <details className="tasting">
-        <summary>Оценить вкус по 6 критериям</summary>
+        <summary>Профиль вкуса</summary>
         <small>1 — едва заметно, 5 — ярко выражено. Повторное нажатие снимает оценку.</small>
         <Radar data={[o]} />
         {axes.map((k) => (
@@ -80,7 +81,7 @@ function Note({ e }: { e: Experiment }) {
         ))}
       </details>
       <details>
-        <summary>Дата, урожай и заваривание</summary>
+        <summary>Параметры заваривания</summary>
         <div className="grid">
           <Time obj={e} />
           <Field obj={o} k="Урожай" label="Урожай" text />
@@ -90,7 +91,7 @@ function Note({ e }: { e: Experiment }) {
         </div>
       </details>
       <details>
-        <summary>Фактические измерения готовой воды</summary>
+        <summary>Измерения приготовленной воды</summary>
         <Pick obj={o} k="Этап" label="Этап" options={['', 'До нагрева', 'После нагрева']} />
         <Field obj={o} k="Время" type="datetime-local" label="Время измерения" />
         <WaterFields o={e.post} />
@@ -211,15 +212,39 @@ function Compare({ list }: { list: (Experiment | Measurement)[] }) {
 }
 import { salts } from './domain'
 const saltsName = (i: number) => salts[i].label
-function Graph({ rows, f }: { rows: Measurement[]; f: Raw }) {
+// Точки замеров на миллиметровой сетке; пропуск значения — разрыв, а не интерполяция (§6.1)
+function Trend({ rows, f }: { rows: Measurement[]; f: Raw }) {
   const sources = [...new Set(rows.map((x) => x.source))]
   const source = f.graphSource && sources.includes(f.graphSource) ? f.graphSource : sources[0]
-  const k = f.metric || 'TDS',
-    sorted = rows
-      .filter((x) => x.source === source)
-      .sort((a, b) => a.created.localeCompare(b.created)),
-    points = sorted.map((x) => x.canonical[k])
-  const max = Math.max(1, ...points.map((x) => x ?? 0))
+  const k = f.metric || 'TDS'
+  const pts = rows
+    .filter((x) => x.source === source)
+    .sort((a, b) => a.created.localeCompare(b.created))
+    .map((m) => ({ t: Date.parse(m.created), v: m.canonical[k], m }))
+  const known = pts.filter((p) => p.v != null)
+  // Верхняя граница — круглое число с запасом: точка максимума не лезет за рамку (§6.1)
+  const rawMax = Math.max(1, ...known.map((p) => p.v!)),
+    rawMin = Math.min(0, ...known.map((p) => p.v!)),
+    tick = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000].find((s) => s >= (rawMax * 1.12) / 7) ?? 1,
+    max = Math.ceil((rawMax * 1.12) / tick) * tick,
+    min = rawMin > 0 ? Math.max(0, rawMin - (rawMax - rawMin) * 0.15) : rawMin
+  const W = 660, H = 212, L = 48, R = 12, TP = 16, B = 30
+  const t0 = known.length ? known[0].t : 0,
+    t1 = known.length ? known[known.length - 1].t : 1
+  const X = (t: number) => (t1 === t0 ? (W - L - R) / 2 + L : L + ((W - L - R) * (t - t0)) / (t1 - t0))
+  const Y = (v: number) => TP + (H - TP - B) * (1 - (v - min) / (max - min || 1))
+  const runs: string[] = []
+  let run: string[] = []
+  for (const p of pts) {
+    if (p.v == null) {
+      if (run.length > 1) runs.push(run.join(' '))
+      run = []
+      continue
+    }
+    run.push(X(p.t) + ',' + Y(p.v))
+  }
+  if (run.length > 1) runs.push(run.join(' '))
+  const last = known[known.length - 1]
   return (
     <>
       <div className="grid">
@@ -236,18 +261,74 @@ function Graph({ rows, f }: { rows: Measurement[]; f: Raw }) {
           options={metrics.map((m) => [m, m + ' ' + (units[m] ?? 'мг/л')])}
         />
       </div>
-      <div className="graph">
-        {points.map((v, i) => (
-          <div key={sorted[i].id}>
-            {fmt(v)} {sorted[i].basis[k] === 'Принято за 0' && <small>· допущение</small>}
-            <i aria-hidden="true" style={{ height: v == null ? 0 : 2 + (80 * v) / max }} />
-            <small>{local(sorted[i].created)}</small>
-          </div>
-        ))}
+      <div className="latest">
+        <div>
+          <small>Последний замер{last ? ' · ' + local(last.m.created) : ''}</small>
+          <b className="lcd flat">{last ? fmt(last.v) + ' ' + (units[k] ?? 'мг/л') : '—'}</b>
+        </div>
+        <small>{pts.length} измерений · разрыв линии означает отсутствие значения</small>
       </div>
+      <svg
+        className="chart"
+        viewBox={'0 0 ' + W + ' ' + H}
+        role="img"
+        aria-label={known.map((p) => local(p.m.created) + ' ' + fmt(p.v)).join(', ') || 'Нет значений'}
+      >
+        <defs>
+          <pattern id="mm" width="10" height="10" patternUnits="userSpaceOnUse">
+            <path d="M10 0H0v10" fill="none" className="grid-line" />
+          </pattern>
+        </defs>
+        <rect x={L} y={TP} width={W - L - R} height={H - TP - B} fill="var(--paper)" stroke="var(--rule)" />
+        <rect x={L} y={TP} width={W - L - R} height={H - TP - B} fill="url(#mm)" stroke="none" />
+        {[0, 0.5, 1].map((r) => {
+          const v = min + (max - min) * r
+          return (
+            <g key={r}>
+              <line x1={L} x2={W - R} y1={Y(v)} y2={Y(v)} className="axis" />
+              <text x={L - 7} y={Y(v) + 3} textAnchor="end">
+                {fmt(v, 1)}
+              </text>
+            </g>
+          )
+        })}
+        {runs.map((s, i) => (
+          <polyline key={i} points={s} className="series" />
+        ))}
+        {known.map((p) => (
+          <circle key={p.m.id} cx={X(p.t)} cy={Y(p.v!)} r="4.2" className="point" tabIndex={0}>
+            <title>
+              {local(p.m.created)} · {fmt(p.v)} {units[k] ?? 'мг/л'}
+              {p.m.basis[k] === 'Принято за 0'
+                ? ' · принято за ноль'
+                : p.m.basis[k] === 'Расчёт'
+                  ? ' · расчёт'
+                  : ''}
+            </title>
+          </circle>
+        ))}
+        {pts
+          .filter((p) => p.v == null)
+          .map((p) => (
+            <circle key={'x' + p.m.id} cx={X(p.t)} cy={H - B + 12} r="2.6" className="miss">
+              <title>{local(p.m.created)} · нет значения</title>
+            </circle>
+          ))}
+        {!!pts.length && (
+          <>
+            <text x={L} y={H - 8}>
+              {local(pts[0].m.created)}
+            </text>
+            <text x={W - R} y={H - 8} textAnchor="end">
+              {local(pts[pts.length - 1].m.created)}
+            </text>
+          </>
+        )}
+      </svg>
     </>
   )
 }
+
 function Entry({ e }: { e: Experiment }) {
   const d = e.draft
   return (
@@ -458,7 +539,7 @@ export function Journal() {
                 }
               }}
             >
-              Записать дегустацию с текущей водой
+              Новая дегустация
             </button>
           ) : (
             <button className="primary" onClick={() => edit()}>
@@ -495,13 +576,7 @@ export function Journal() {
             <button onClick={() => remove(selected.map((x) => x.id))}>Удалить выбранные</button>
           )}
         </footer>
-        {exp && <TasteTable entries={rows as Experiment[]} ids={ids} choose={choose} />}
-        {!exp && !!rows.length && (
-          <details>
-            <summary>Динамика</summary>
-            <Graph rows={rows as Measurement[]} f={f} />
-          </details>
-        )}
+        {!exp && !!rows.length && <Trend rows={rows as Measurement[]} f={f} />}
       </article>
       {!rows.length && (
         <article>
@@ -513,58 +588,81 @@ export function Journal() {
               : 'Добавьте первый замер источника.'}
         </article>
       )}
-      {rows.map((x) => (
-        <article key={x.id}>
-          <div className="row">
-            <Tick value={ids.includes(x.id)} set={() => choose(toggle(ids, x.id))}>
-              {local(x.created)}
-            </Tick>
-            <button className="text" onClick={() => remove([x.id])}>
-              Удалить
-            </button>
-          </div>
-          {'result' in x ? (
-            <Entry e={x} />
-          ) : (
+            {exp
+        ? rows.map((x) => (
+            <article className="sheet" key={x.id}>
+              <div className="row">
+                <Tick value={ids.includes(x.id)} set={() => choose(toggle(ids, x.id))}>
+                  {local(x.created)}
+                </Tick>
+                <button className="text" onClick={() => remove([x.id])}>
+                  Удалить
+                </button>
+              </div>
+              <Entry e={x as Experiment} />
+            </article>
+          ))
+        : (
             <>
-              <h3>{x.source}</h3>
-              <p>
-                {metrics
-                  .filter((k) => x.canonical[k] != null)
-                  .map(
-                    (k) =>
-                      (symbols[k] || k) +
-                      ' ' +
-                      fmt(x.canonical[k]) +
-                      ' ' +
-                      (units[k] ?? 'мг/л') +
-                      (x.basis[k] === 'Принято за 0'
-                        ? ' (допущение)'
-                        : x.basis[k] === 'Расчёт'
-                          ? ' (расчёт)'
-                          : ''),
-                  )
-                  .join(' • ')}
+              <div className="table-wrap">
+              <table className="catalog">
+                <caption className="sr-only">История измерений источников</caption>
+                <thead>
+                  <tr>
+                    <th>Отметить</th>
+                    <th>Дата</th>
+                    <th>Источник</th>
+                    <th>TDS, ppm</th>
+                    <th>GH, CaCO₃</th>
+                    <th>KH, CaCO₃</th>
+                    <th data-hide>pH</th>
+                    <th>Действия</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(rows as Measurement[]).map((x) => (
+                    <tr key={x.id}>
+                      <th scope="row">
+                        <Tick value={ids.includes(x.id)} set={() => choose(toggle(ids, x.id))}>
+                          <span className="sr-only">Замер {local(x.created)}</span>
+                        </Tick>
+                      </th>
+                      <td className="num">{local(x.created)}</td>
+                      <td>{x.source}</td>
+                      {['TDS', 'GH', 'KH', 'pH'].map((k) => (
+                        <td className="num" key={k} data-hide={k === 'pH' || undefined}>
+                          {fmt(x.canonical[k])}
+                          {x.basis[k] === 'Принято за 0' ? ' *' : x.basis[k] === 'Расчёт' ? ' †' : ''}
+                        </td>
+                      ))}
+                      <td className="row-actions">
+                        <button onClick={() => edit(x)}>Изменить</button>
+                        <button onClick={() => edit({ ...x, id: uid(), created: now() })}>
+                          Дублировать
+                        </button>
+                        <button
+                          onClick={() => {
+                            loadMeasure(x.source, x)
+                            go('calculator')
+                          }}
+                        >
+                          В калькулятор
+                        </button>
+                        <button className="text" onClick={() => remove([x.id])}>
+                          Удалить
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              </div>
+              <p className="muted">
+                * — принято за ноль, это допущение для расчёта, а не измерение. † — значение
+                рассчитано из других показателей.
               </p>
-              <p>{x.raw.comment}</p>
-              <footer>
-                <button onClick={() => edit(x)}>Изменить</button>
-                <button onClick={() => edit({ ...x, id: uid(), created: now() })}>
-                  Дублировать
-                </button>
-                <button
-                  onClick={() => {
-                    loadMeasure(x.source, x)
-                    go('calculator')
-                  }}
-                >
-                  В калькулятор
-                </button>
-              </footer>
             </>
           )}
-        </article>
-      ))}
     </>
   )
 }

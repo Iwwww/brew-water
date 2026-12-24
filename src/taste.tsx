@@ -1,35 +1,26 @@
-import { useState, type CSSProperties } from 'react'
-import { ChartRadar } from 'lucide-react'
+import { useState } from 'react'
 import type { Raw } from './domain'
 import type { Experiment } from './state'
 import { local, open, update, toggle } from './ui'
 
 export const axes = ['Аромат', 'Сладость', 'Тело', 'Терпкость', 'Горечь', 'Послевкусие']
-import { Particles, effect } from './particles'
 const series = ['#228268', '#c47721', '#8262bf', '#bc516d', '#3886ba', '#897333']
 const hue = (j: number) => series[j % series.length]
 export function Rating({ o, k, label = k }: { o: Raw; k: string; label?: string }) {
   const level = Number(o[k]) || 0
-  const [, ink, light] = effect(k)
   return (
     <div
       className="rating"
       data-level={level}
-      style={
-        {
-          '--score': level === 5 ? '#b91952' : ink,
-          '--light': light,
-        } as CSSProperties
-      }
     >
       <b>{label}</b>
-      <div className="scale" role="group" aria-label={label}>
+      <div className="scale-keys" role="group" aria-label={label}>
         {[1, 2, 3, 4, 5].map((x) => (
           <button
             key={x}
             aria-label={label + ' ' + x}
             aria-pressed={x === level}
-            className={x <= level ? 'rated' : ''}
+            className="key"
             onClick={() => {
               o[k] = x === level ? '' : String(x)
 
@@ -39,7 +30,6 @@ export function Rating({ o, k, label = k }: { o: Raw; k: string; label?: string 
             {x}
           </button>
         ))}
-        {level > 1 && level <= 5 && <Particles name={k} level={level} key={level} />}
       </div>
     </div>
   )
@@ -83,8 +73,8 @@ export function Radar({
         <polygon
           key={n}
           points={ring(n)}
-          fill={n % 2 ? 'var(--pale)' : 'var(--paper)'}
-          stroke="var(--border)"
+          fill={n % 2 ? 'var(--grid)' : 'var(--paper)'}
+          stroke="var(--rule)"
           strokeWidth="1"
         />
       ))}
@@ -97,7 +87,7 @@ export function Radar({
             y1={115}
             x2={x}
             y2={y}
-            stroke={i === axis ? 'var(--brass)' : 'var(--border)'}
+            stroke={i === axis ? 'var(--accent)' : 'var(--rule)'}
           />
         )
       })}
@@ -243,68 +233,5 @@ export function TastePreview({ e }: { e: Experiment }) {
         <Radar data={[e.data]} />
       </div>
     </div>
-  )
-}
-export function TasteTable({
-  entries,
-  ids,
-  choose,
-}: {
-  entries: Experiment[]
-  ids: string[]
-  choose: (ids: string[]) => void
-}) {
-  const selected = entries.filter((e) => ids.includes(e.id))
-  if (!entries.some((e) => hasTaste(e.data))) return null
-  return (
-    <details className="tasteTable">
-      <summary>
-        <ChartRadar />
-        Таблица вкусов
-      </summary>
-      <small>
-        Нажмите «Вкус», чтобы открыть диаграмму. Для сравнения отметьте несколько строк.
-      </small>
-      <table>
-        <thead>
-          <tr>
-            <th>Напиток</th>
-            <th>Вода</th>
-            <th>Оценка ★</th>
-            <th>Профиль</th>
-          </tr>
-        </thead>
-        <tbody>
-          {entries.map((e) => (
-            <tr key={e.id}>
-              <td>
-                <label className="tick">
-                  <input
-                    type="checkbox"
-                    checked={ids.includes(e.id)}
-                    onChange={() => choose(toggle(ids, e.id))}
-                  />
-                  <span>
-                    {e.data.Чай || 'Без названия'}
-                    <small>{local(e.created)}</small>
-                  </span>
-                </label>
-              </td>
-              <td>{e.data['Вкус воды'] || '—'}</td>
-              <td>{e.data.Оценка || '—'}</td>
-              <td>{hasTaste(e.data) ? <TastePreview e={e} /> : '—'}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {selected.length > 1 && selected.some((e) => hasTaste(e.data)) && (
-        <button
-          className="primary full"
-          onClick={() => open('Сравнение вкусов', <TasteChart entries={selected} />)}
-        >
-          Сравнить вкусы ({selected.length})
-        </button>
-      )}
-    </details>
   )
 }

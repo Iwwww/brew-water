@@ -135,6 +135,7 @@ export function Field({
   placeholder,
   unit,
   type,
+  cls = '',
 }: {
   obj: Raw
   k: string
@@ -147,8 +148,10 @@ export function Field({
   placeholder?: string
   unit?: string
   type?: string
+  cls?: string
 }) {
   const bad = !text && !multi && !type && invalid(obj[k], max, min)
+  const numeric = !text && !multi && !type
   const help = useId()
   function edit(v: string) {
     if (v.length > 50000) {
@@ -160,7 +163,7 @@ export function Field({
     update()
   }
   return (
-    <label className="field">
+    <label className={'field' + (cls ? ' ' + cls : '')}>
       {label}
       {multi ? (
         <textarea
@@ -169,7 +172,7 @@ export function Field({
           onChange={(e) => edit(e.target.value)}
         />
       ) : (
-        <span className="input">
+        <span className={numeric ? "input num" : "input"}>
           <input
             aria-label={label}
             aria-invalid={bad}
@@ -189,6 +192,44 @@ export function Field({
         </small>
       )}
     </label>
+  )
+}
+export function Lcd({
+  obj,
+  k,
+  label,
+  unit,
+  change,
+  max,
+  min,
+  big = false,
+}: {
+  obj: Raw
+  k: string
+  label: string
+  unit?: string
+  change?: (v: string) => void
+  max?: number
+  min?: number
+  big?: boolean
+}) {
+  const bad = invalid(obj[k], max, min)
+  return (
+    <span className={'lcd' + (big ? ' big' : '')}>
+      <input
+        aria-label={label}
+        aria-invalid={bad}
+        inputMode="decimal"
+        placeholder="—"
+        value={obj[k] ?? ''}
+        onChange={(e) => {
+          obj[k] = e.target.value
+          change?.(obj[k])
+          update()
+        }}
+      />
+      {unit && <small>{unit}</small>}
+    </span>
   )
 }
 export function Select({

@@ -7,8 +7,6 @@ import {
   Settings as Gear,
   Download,
   FileSpreadsheet,
-  PanelLeftClose,
-  PanelLeftOpen,
 } from 'lucide-react'
 import { type Raw } from './domain'
 import { initial, parseBackup, merge, storageKey, type State } from './state'
@@ -152,11 +150,11 @@ function Settings() {
         <section className="settings-content" aria-labelledby="general-title">
           <h2 id="general-title">Общие настройки</h2>
           <section className="settings-group">
-            <h3>Приборы и объём</h3>
+            <h3>Приборы</h3>
             <Tools />
           </section>
           <section className="settings-group">
-            <h3>Интерфейс и измерения</h3>
+            <h3>Интерфейс и единицы</h3>
             <div className="grid">
               <Pick obj={s} k="theme" label="Тема" options={themes} />
               <Pick
@@ -195,12 +193,13 @@ function Settings() {
             >
               Использовать источник и объём по умолчанию
             </button>
-          </section>
-          <section className="settings-group">
-            <button onClick={() => wizard()}>Запустить мастер</button>
             <a className="settings-link" href="#/journal/water">
               История замеров
             </a>
+          </section>
+          <section className="settings-group">
+            <h3>Начальная настройка</h3>
+            <button onClick={() => wizard()}>Запустить мастер</button>
           </section>
         </section>
       )}
@@ -291,14 +290,12 @@ function App() {
     }
   }, [])
   document.documentElement.dataset.theme = app.settings.theme
-  const hidden = !!app.settings.hideSidebar
-  document.documentElement.dataset.sidebar = hidden ? 'hidden' : 'visible'
   const Page = [Calculator, Recipes, Journal, Settings][page]
   void hash
   if (welcome)
     return (
       <main className="welcome-screen">
-        <h1>Brew Water</h1>
+        <h1>brew water</h1>
         <p>Вода для чая, кофе и других напитков</p>
         <div className="welcome-actions">
           <button
@@ -335,32 +332,21 @@ function App() {
     )
   return (
     <>
-      <nav id="navigation" aria-label="Разделы">
-        <div className="brand">
-          <span className="brand-name">Brew Water</span>
-          <img className="brand-icon" src={import.meta.env.BASE_URL + 'leaf.svg'} alt="" />
-          <button
-            className="collapse"
-            aria-label={hidden ? 'Показать меню' : 'Свернуть меню'}
-            title={hidden ? 'Показать меню' : 'Свернуть меню'}
-            aria-controls="navigation"
-            aria-expanded={!hidden}
-            onClick={() => {
-              app.settings.hideSidebar = hidden ? '' : '1'
-              update()
-            }}
-          >
-            {hidden ? <PanelLeftOpen /> : <PanelLeftClose />}
-          </button>
-        </div>
-        {icons.map((Icon, i) => (
-          <a href={'#/' + routes[i]} key={i} aria-label={names[i]} title={names[i]} aria-current={page === i ? 'page' : undefined}>
-            <Icon />
-            <span>{names[i]}</span>
-          </a>
-        ))}
-        <p className="sidebar-note">Все данные хранятся только в этом браузере</p>
-      </nav>
+      <header className="topbar">
+        <a className="brand" href="#/calculator">
+          <img src={import.meta.env.BASE_URL + 'leaf.svg'} alt="" />
+          brew water
+        </a>
+        <nav id="navigation" aria-label="Разделы">
+          {icons.map((Icon, i) => (
+            <a href={'#/' + routes[i]} key={i} aria-label={names[i]} title={names[i]} aria-current={page === i ? 'page' : undefined}>
+              <Icon />
+              <span>{names[i]}</span>
+            </a>
+          ))}
+        </nav>
+        <p className="storage-note">Данные остаются в этом браузере</p>
+      </header>
       <main>
         <header>
           <div className="pageTitle">
