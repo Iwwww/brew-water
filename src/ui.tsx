@@ -88,7 +88,7 @@ export function close() {
     })
 }
 let askDone: ((v: boolean) => void) | null = null
-export function ask(title: string, text: string, yes = 'Подтвердить'): Promise<boolean> {
+export function ask(title: string, text: string, yes = 'Подтвердить', danger = true): Promise<boolean> {
   return new Promise<boolean>((done) => {
     askDone = done
     open(
@@ -98,7 +98,7 @@ export function ask(title: string, text: string, yes = 'Подтвердить')
         <div className="dialogActions">
           <button onClick={close}>Отмена</button>
           <button
-            className="bad"
+            className={danger ? 'bad' : undefined}
             autoFocus
             onClick={() => {
               const d = askDone

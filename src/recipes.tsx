@@ -389,7 +389,7 @@ function RecipeDetails(p: Recipe | Profile) {
       {mine && (
         <button
           onClick={async () => {
-            if (await ask('Архив', (p as Recipe).archived ? 'Вернуть рецепт из архива в список?' : 'Перенести «' + p.name + '» в архив?')) {
+            if (await ask('Архив', (p as Recipe).archived ? 'Вернуть «' + p.name + '» из архива в список?' : 'Перенести «' + p.name + '» в архив?', (p as Recipe).archived ? 'Вернуть' : 'В архив', false)) {
               ;(p as Recipe).archived = !(p as Recipe).archived
               update()
               close()
