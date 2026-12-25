@@ -76,6 +76,8 @@ export function open(label: string, body: ReactNode) {
   render()
 }
 export function close() {
+  askDone?.(false)
+  askDone = null
   const trigger = modalTrigger
   modalTrigger = null
   modal = null
@@ -84,6 +86,33 @@ export function close() {
     requestAnimationFrame(() => {
       if (!modal && trigger.isConnected) trigger.focus({ preventScroll: true })
     })
+}
+let askDone: ((v: boolean) => void) | null = null
+export function ask(title: string, text: string, yes = 'Подтвердить'): Promise<boolean> {
+  return new Promise<boolean>((done) => {
+    askDone = done
+    open(
+      title,
+      <>
+        <p>{text}</p>
+        <div className="dialogActions">
+          <button onClick={close}>Отмена</button>
+          <button
+            className="bad"
+            autoFocus
+            onClick={() => {
+              const d = askDone
+              askDone = null
+              close()
+              d?.(true)
+            }}
+          >
+            {yes}
+          </button>
+        </div>
+      </>,
+    )
+  })
 }
 export function go(path: string) {
   close()

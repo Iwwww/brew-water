@@ -17,7 +17,7 @@ import {
   Pick,
   Submit,
   useStore,
-} from './ui'
+ ask } from './ui'
 import { now, uid, fullProfile, toRaw, available, type Recipe, type Calculation } from './state'
 import {
   basic,
@@ -388,8 +388,8 @@ function RecipeDetails(p: Recipe | Profile) {
       </button>
       {mine && (
         <button
-          onClick={() => {
-            if (confirm((p as Recipe).archived ? 'Восстановить?' : 'Перенести в архив?')) {
+          onClick={async () => {
+            if (await ask('Архив', (p as Recipe).archived ? 'Вернуть рецепт из архива в список?' : 'Перенести «' + p.name + '» в архив?')) {
               ;(p as Recipe).archived = !(p as Recipe).archived
               update()
               close()
@@ -402,8 +402,8 @@ function RecipeDetails(p: Recipe | Profile) {
       {mine && (p as Recipe).archived && (
         <button
           className="bad"
-          onClick={() => {
-            if (confirm('Удалить рецепт?')) {
+          onClick={async () => {
+            if (await ask('Удаление', 'Удалить рецепт «' + p.name + '»? Отменить это нельзя.', 'Удалить')) {
               app.recipes = app.recipes.filter((x) => x.id !== p.id)
               update()
               close()
@@ -443,6 +443,9 @@ function Row({
         <small className="who">
           {p.group || 'вид не указан'} · {p.origin}
           {'created' in p ? ' · ' + local(p.created) : ''}
+        </small>
+        <small className="row-mini">
+          {fmt(p.targets.Mg)} Mg · {fmt(p.targets.Ca)} Ca · {fmt(p.targets.KH)} KH
         </small>
       </th>
       <td className="num">{fmt(p.targets.Mg)}</td>

@@ -28,7 +28,7 @@ import {
   Pick,
   Tick,
   go,
-} from './ui'
+ ask } from './ui'
 import { Tools, Stocks, wizard } from './stocks'
 import { Calculator } from './calculator'
 import { Recipes } from './recipes'
@@ -40,12 +40,14 @@ function Import({ data, complete }: { data: State; complete?: () => void }) {
   const [combined] = useState(() => merge(app, data))
   const lists = ['measurements', 'experiments', 'recipes', 'stocks'] as const
   const added = lists.reduce((count, key) => count + combined[key].length - app[key].length, 0)
-  function accept(add: boolean) {
+  async function accept(add: boolean) {
     if (
       !add &&
-      !confirm(
+      !(await ask(
+        'Замена данных',
         'Заменить все текущие записи, настройки и черновик содержимым файла? Это действие нельзя отменить.',
-      )
+        'Заменить',
+      ))
     )
       return
     const next = add ? combined : data
@@ -252,10 +254,11 @@ function Settings() {
             <h3>Удаление данных</h3>
             <button
               className="bad"
-              onClick={() => {
-                if (confirm('Удалить все данные Brew Water в этом браузере?')) {
+              onClick={async () => {
+                if (await ask('Полный сброс', 'Удалить все данные Brew Water в этом браузере? Это действие нельзя отменить.', 'Удалить всё')) {
                   replace(initial())
                   go('calculator')
+                  location.reload() // заново смонтироваться на welcome, а не на пустом калькуляторе
                 }
               }}
             >

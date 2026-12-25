@@ -120,6 +120,7 @@ await page.locator('[type=file]').setInputFiles({
   buffer: Buffer.from(backup),
 })
 await button('Заменить данные', dialog)
+await button('Заменить', dialog)
 await page.getByRole('heading', { name: 'Brew Water' }).waitFor({ state: 'hidden' })
 await page.reload()
 assert.equal(
@@ -377,6 +378,7 @@ await button('Закрыть', dialog)
 console.log('Taste charts and journal OK')
 await goto('settings/data')
 await button('Полный сброс')
+await button('Удалить всё', dialog)
 await goto('settings/general')
 await button('Запустить мастер')
 await dialog.getByLabel(/Гидрокарбонат калия/).check()

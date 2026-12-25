@@ -134,7 +134,7 @@ function VolSegmented({ value, set }: { value: number | null; set: (x: number) =
       }
       const r = el.getBoundingClientRect(),
         h = host.getBoundingClientRect(),
-        p = { left: r.left - h.left, top: r.top - h.top, width: r.width, height: r.height, on: true }
+        p = { left: r.left - h.left + host.scrollLeft, top: r.top - h.top, width: r.width, height: r.height, on: true }
       // новый объект лишь при реальном сдвиге — иначе React уходит в цикл ре-рендеров
       setLens((l) => (l.on && l.left === p.left && l.top === p.top && l.width === p.width && l.height === p.height ? l : p))
     }
@@ -144,11 +144,19 @@ function VolSegmented({ value, set }: { value: number | null; set: (x: number) =
     return () => removeEventListener('resize', measure)
   }, [idx])
   const pick = (e: { clientX: number }) => {
-    const host = refs.current[0]?.parentElement
-    if (!host) return
-    const r = host.getBoundingClientRect()
-    const i = Math.min(volumes.length - 1, Math.max(0, Math.floor(((e.clientX - r.left) / r.width) * volumes.length)))
-    if (i !== idx) set(volumes[i])
+    // ближайший центр по экранным координатам — корректно и при горизонтальном скролле жёлоба
+    let best = -1,
+      bd = Infinity
+    refs.current.forEach((el, i) => {
+      if (!el) return
+      const r = el.getBoundingClientRect()
+      const d = Math.abs(e.clientX - (r.left + r.width / 2))
+      if (d < bd) {
+        bd = d
+        best = i
+      }
+    })
+    if (best >= 0 && best !== idx) set(volumes[best])
   }
   return (
     <div
@@ -163,6 +171,7 @@ function VolSegmented({ value, set }: { value: number | null; set: (x: number) =
       onPointerMove={(e) => drag.current && e.buttons && pick(e)}
       onPointerUp={() => (drag.current = false)}
       onPointerLeave={() => (drag.current = false)}
+      onPointerCancel={() => (drag.current = false)}
     >
       {volumes.map((x, i) => (
         <button
@@ -793,7 +802,9 @@ export function Calculator() {
           <Targets hasResult={!!c} />
           <details id="water" className="drawer">
             <summary>
-              Исходная вода · {app.draft.source}
+              <span className="sw-title">
+                Исходная вода · {app.draft.source}
+              </span>
               <small className="readout">{readout()}</small>
               <SaveMeasure />
               <LoadHistory />

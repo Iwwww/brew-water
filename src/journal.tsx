@@ -16,7 +16,7 @@ import {
   Submit,
   useStore,
   Time,
-} from './ui'
+ ask } from './ui'
 import { now, uid, calculate, type Measurement, type Experiment, type Calculation } from './state'
 import { metrics, symbols, water, num, type Raw } from './domain'
 import {
@@ -283,7 +283,7 @@ function Trend({ rows, f }: { rows: Measurement[]; f: Raw }) {
         <rect x={L} y={TP} width={W - L - R} height={H - TP - B} fill="url(#mm)" stroke="none" />
         {known.length ? (
           <>
-            <text x={4} y={11}>{units[k] ?? 'мг/л'}</text>
+            <text x={W - R} y={11} textAnchor="end">{units[k] ?? 'мг/л'}</text>
             {[0, 0.5, 1].map((r) => {
               const v = min + (max - min) * r
               return (
@@ -478,8 +478,8 @@ export function Journal() {
       : b.created.localeCompare(a.created),
   )
   const selected = rows.filter((x) => ids.includes(x.id))
-  function remove(del: string[]) {
-    if (!confirm('Удалить записей: ' + del.length + '?')) return
+  async function remove(del: string[]) {
+    if (!(await ask('Удаление', del.length === 1 ? 'Удалить запись?' : 'Удалить записи: ' + del.length + '?', 'Удалить'))) return
     if (exp) app.experiments = app.experiments.filter((e) => !del.includes(e.id))
     else app.measurements = app.measurements.filter((e) => !del.includes(e.id))
     choose([])
@@ -665,10 +665,12 @@ export function Journal() {
                 </tbody>
               </table>
               </div>
-              <p className="muted">
-                * — принято за ноль, это допущение для расчёта, а не измерение. † — значение
-                рассчитано из других показателей.
-              </p>
+              {rows.some((x) => Object.values(x.basis).some((b) => b === 'Принято за 0' || b === 'Расчёт')) && (
+                <p className="muted">
+                  * — принято за ноль, это допущение для расчёта, а не измерение. † — значение
+                  рассчитано из других показателей.
+                </p>
+              )}
             </>
           )}
     </>
